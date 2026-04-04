@@ -2,33 +2,64 @@
 package docker
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 )
 
-// Exec runs a command inside a container and returns stdout.
+const (
+	defaultTimeout = 10 * time.Second
+	longTimeout    = 5 * time.Minute
+)
+
+// Exec runs a command inside a container with a default 10s timeout.
 func Exec(container string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	return ExecContext(ctx, container, args...)
+}
+
+// ExecLong runs a command with a 5-minute timeout (for setup operations like apt-get).
+func ExecLong(container string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), longTimeout)
+	defer cancel()
+	return ExecContext(ctx, container, args...)
+}
+
+// ExecContext runs a command inside a container with a caller-provided context.
+func ExecContext(ctx context.Context, container string, args ...string) (string, error) {
 	cmdArgs := append([]string{"exec", container}, args...)
-	out, err := exec.Command("docker", cmdArgs...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("docker exec %s %v: %s", container, args, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("docker exec %s %v: %s", container, args, strings.TrimSpace(stderr.String()))
 	}
 	return string(out), nil
 }
 
 // CopyTo copies a local file into a container.
 func CopyTo(localPath, container, remotePath string) error {
-	out, err := exec.Command("docker", "cp", localPath, container+":"+remotePath).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("docker cp: %s", strings.TrimSpace(string(out)))
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "cp", localPath, container+":"+remotePath)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker cp: %s", strings.TrimSpace(stderr.String()))
 	}
 	return nil
 }
 
 // ListContainers returns names of all running containers.
 func ListContainers() ([]string, error) {
-	out, err := exec.Command("docker", "ps", "--format", "{{.Names}}").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "ps", "--format", "{{.Names}}").Output()
 	if err != nil {
 		return nil, err
 	}
@@ -43,8 +74,11 @@ func ListContainers() ([]string, error) {
 
 // IsAvailable checks if a container is running and reachable.
 func IsAvailable(container string) bool {
-	err := exec.Command("docker", "inspect", "--format", "{{.State.Running}}", container).Run()
-	return err == nil
+	out, err := exec.Command("docker", "inspect", "--format", "{{.State.Running}}", container).Output()
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == "true"
 }
 
 // ReadFile reads a file inside a container.

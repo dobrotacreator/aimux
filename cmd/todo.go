@@ -30,7 +30,7 @@ var todoAddCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		todo := db.Todo{
 			Text:     args[0],
@@ -69,7 +69,7 @@ var todoListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		filter := db.TodoFilter{}
 		if projectName != "" {
@@ -93,7 +93,7 @@ var todoListCmd = &cobra.Command{
 		}
 
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tPRIORITY\tSTATUS\tTEXT\tPROJECT\tTAGS")
+		_, _ = fmt.Fprintln(w, "ID\tPRIORITY\tSTATUS\tTEXT\tPROJECT\tTAGS")
 		for _, t := range todos {
 			proj := "—"
 			if t.ProjectName != "" {
@@ -103,7 +103,7 @@ var todoListCmd = &cobra.Command{
 			if len(t.Tags) > 0 {
 				tags = strings.Join(t.Tags, ", ")
 			}
-			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, t.Status, t.Text, proj, tags)
+			_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, t.Status, t.Text, proj, tags)
 		}
 		return w.Flush()
 	},
@@ -123,7 +123,7 @@ var todoDoneCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		if err := store.MarkTodoDone(id); err != nil {
 			return err

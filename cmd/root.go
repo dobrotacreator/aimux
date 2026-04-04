@@ -15,7 +15,7 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		return tui.Run(store)
 	},

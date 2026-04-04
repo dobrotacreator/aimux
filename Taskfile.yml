@@ -1,0 +1,50 @@
+version: "3"
+
+vars:
+  BINARY: aimux
+  VERSION: '{{.VERSION | default "0.1.0"}}'
+
+tasks:
+  build:
+    desc: Build for current platform
+    cmds:
+      - go build -ldflags="-s -w" -o {{.BINARY}} main.go
+
+  build-all:
+    desc: Build for all target platforms
+    deps: [build-darwin, build-linux]
+
+  build-darwin:
+    desc: Build for macOS (arm64)
+    cmds:
+      - GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o {{.BINARY}}-darwin-arm64 main.go
+
+  build-linux:
+    desc: Build for Linux (amd64)
+    cmds:
+      - GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o {{.BINARY}}-linux-amd64 main.go
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./... -v
+
+  lint:
+    desc: Run golangci-lint
+    cmds:
+      - golangci-lint ./...
+
+  fmt:
+    desc: Format code
+    cmds:
+      - golangci-lint fmt
+
+  setup:
+    desc: Install git hooks
+    cmds:
+      - lefthook install
+
+  clean:
+    desc: Remove build artifacts
+    cmds:
+      - rm -f {{.BINARY}} {{.BINARY}}-darwin-arm64 {{.BINARY}}-linux-amd64

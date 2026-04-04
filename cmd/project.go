@@ -29,7 +29,7 @@ var projectAddCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		p := db.Project{
 			Name:      name,
@@ -58,7 +58,7 @@ var projectListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		projects, err := store.ListProjects()
 		if err != nil {
@@ -70,13 +70,13 @@ var projectListCmd = &cobra.Command{
 		}
 
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tTYPE\tCONTAINER\tWORK DIR")
+		_, _ = fmt.Fprintln(w, "NAME\tTYPE\tCONTAINER\tWORK DIR")
 		for _, p := range projects {
 			ctr := "—"
 			if p.ContainerID != nil {
 				ctr = *p.ContainerID
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.Name, p.Type, ctr, p.WorkDir)
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", p.Name, p.Type, ctr, p.WorkDir)
 		}
 		return w.Flush()
 	},
@@ -91,7 +91,7 @@ var projectRemoveCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 
 		if err := store.RemoveProject(args[0]); err != nil {
 			return err
@@ -118,5 +118,5 @@ func init() {
 	projectAddCmd.Flags().String("container", "", "Docker container name or ID")
 	projectAddCmd.Flags().String("work-dir", "/workspace", "Working directory inside container/host")
 	projectAddCmd.Flags().String("status-dir", "/tmp/claude-status", "Status files directory")
-	projectAddCmd.MarkFlagRequired("name")
+	_ = projectAddCmd.MarkFlagRequired("name")
 }

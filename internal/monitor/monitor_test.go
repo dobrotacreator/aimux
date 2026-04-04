@@ -11,7 +11,9 @@ import (
 
 func writeTestStatus(t *testing.T, dir, name, state, lastAction string, ts time.Time) {
 	t.Helper()
-	os.MkdirAll(dir, 0o755)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	s := SessionStatus{
 		SessionName: name,
 		State:       state,
@@ -19,7 +21,9 @@ func writeTestStatus(t *testing.T, dir, name, state, lastAction string, ts time.
 		Timestamp:   ts,
 	}
 	data, _ := json.Marshal(s)
-	os.WriteFile(filepath.Join(dir, name+".json"), data, 0o644)
+	if err := os.WriteFile(filepath.Join(dir, name+".json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestReadLocalStatuses(t *testing.T) {

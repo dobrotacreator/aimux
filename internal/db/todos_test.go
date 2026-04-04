@@ -43,9 +43,15 @@ func TestCreateTodoWithProject(t *testing.T) {
 func TestListTodos(t *testing.T) {
 	store := openTestDB(t)
 
-	store.CreateTodo(Todo{Text: "a", Priority: "low"})
-	store.CreateTodo(Todo{Text: "b", Priority: "high"})
-	store.CreateTodo(Todo{Text: "c", Priority: "medium"})
+	if _, err := store.CreateTodo(Todo{Text: "a", Priority: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "b", Priority: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "c", Priority: "medium"}); err != nil {
+		t.Fatal(err)
+	}
 
 	todos, err := store.ListTodos(TodoFilter{})
 	if err != nil {
@@ -64,8 +70,12 @@ func TestListTodosFilterByProject(t *testing.T) {
 	store := openTestDB(t)
 
 	p, _ := store.CreateProject(Project{Name: "web", Type: "local", WorkDir: "/w"})
-	store.CreateTodo(Todo{Text: "global task", Priority: "low"})
-	store.CreateTodo(Todo{Text: "project task", Priority: "low", ProjectID: &p.ID})
+	if _, err := store.CreateTodo(Todo{Text: "global task", Priority: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "project task", Priority: "low", ProjectID: &p.ID}); err != nil {
+		t.Fatal(err)
+	}
 
 	todos, err := store.ListTodos(TodoFilter{ProjectID: &p.ID})
 	if err != nil {
@@ -79,9 +89,13 @@ func TestListTodosFilterByProject(t *testing.T) {
 func TestListTodosFilterByStatus(t *testing.T) {
 	store := openTestDB(t)
 
-	store.CreateTodo(Todo{Text: "a", Priority: "low"})
+	if _, err := store.CreateTodo(Todo{Text: "a", Priority: "low"}); err != nil {
+		t.Fatal(err)
+	}
 	t2, _ := store.CreateTodo(Todo{Text: "b", Priority: "low"})
-	store.CycleTodoStatus(t2.ID) // todo -> in_progress
+	if _, err := store.CycleTodoStatus(t2.ID); err != nil { // todo -> in_progress
+		t.Fatal(err)
+	}
 
 	status := "in_progress"
 	todos, err := store.ListTodos(TodoFilter{Status: &status})

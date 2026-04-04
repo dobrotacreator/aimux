@@ -1,0 +1,9 @@
+pre-commit:
+  parallel: true
+  commands:
+    golangci-lint:
+      glob: "*.go"
+      run: golangci-lint run --fix ./... && git add {staged_files}
+    check-yaml:
+      glob: "*.{yml,yaml}"
+      run: yamllint -d relaxed {staged_files}

@@ -66,7 +66,9 @@ func Container(container string) error {
 	if err := docker.CopyTo(binaryPath, container, "/usr/local/bin/aimux"); err != nil {
 		return fmt.Errorf("copy binary: %w", err)
 	}
-	docker.Exec(container, "chmod", "+x", "/usr/local/bin/aimux")
+	if _, err := docker.Exec(container, "chmod", "+x", "/usr/local/bin/aimux"); err != nil {
+		return fmt.Errorf("chmod binary: %w", err)
+	}
 	fmt.Println("done")
 
 	// 4. Configure Claude Code hooks
@@ -77,7 +79,9 @@ func Container(container string) error {
 	fmt.Println("done")
 
 	// 5. Create status directory
-	docker.Exec(container, "mkdir", "-p", "/tmp/claude-status")
+	if _, err := docker.Exec(container, "mkdir", "-p", "/tmp/claude-status"); err != nil {
+		return fmt.Errorf("create status dir in container: %w", err)
+	}
 
 	fmt.Printf("Container %q is ready.\n", container)
 	return nil
@@ -104,7 +108,9 @@ func Local() error {
 	// 3. Create status directory
 	home, _ := os.UserHomeDir()
 	statusDir := filepath.Join(home, ".claude", "status")
-	os.MkdirAll(statusDir, 0o755)
+	if err := os.MkdirAll(statusDir, 0o755); err != nil {
+		return fmt.Errorf("create status dir: %w", err)
+	}
 
 	fmt.Println("Local environment is ready.")
 	return nil
@@ -136,7 +142,9 @@ func configureHooksInContainer(container string) error {
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
 	// Ensure .claude directory exists
-	docker.Exec(container, "mkdir", "-p", "/root/.claude")
+	if _, err := docker.Exec(container, "mkdir", "-p", "/root/.claude"); err != nil {
+		return fmt.Errorf("create .claude dir: %w", err)
+	}
 
 	// Read existing settings if any
 	existing, _ := docker.ReadFile(container, "/root/.claude/settings.json")
@@ -152,7 +160,9 @@ func configureHooksLocal() error {
 	home, _ := os.UserHomeDir()
 	settingsPath := filepath.Join(home, ".claude", "settings.json")
 
-	os.MkdirAll(filepath.Dir(settingsPath), 0o755)
+	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
+		return fmt.Errorf("create settings dir: %w", err)
+	}
 
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
@@ -177,7 +187,7 @@ func mergeSettings(existing string, hooksJSON []byte) []byte {
 	settings["hooks"] = hooksJSON
 	// Actually we need just the hooks value, not the whole object
 	var hooks hooksConfig
-	json.Unmarshal(hooksJSON, &hooks)
+	_ = json.Unmarshal(hooksJSON, &hooks)
 
 	hooksRaw, _ := json.Marshal(hooks.Hooks)
 	settings["hooks"] = hooksRaw

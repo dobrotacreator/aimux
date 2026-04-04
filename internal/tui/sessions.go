@@ -29,7 +29,8 @@ func newSessionsModel(store *db.Store) sessionsModel {
 
 func (m sessionsModel) loadSessions() tea.Msg {
 	projects, _ := m.store.ListProjects()
-	return sessionsMsg(monitor.PollAll(projects))
+	statuses, _ := monitor.PollAll(projects)
+	return sessionsMsg(statuses)
 }
 
 func (m sessionsModel) Update(msg tea.Msg) (sessionsModel, tea.Cmd) {
@@ -148,19 +149,22 @@ func (m sessionsModel) View() string {
 		b.WriteString("\n")
 
 		if s.Tasks != nil && s.Tasks.Total > 0 {
-			b.WriteString(fmt.Sprintf("  Tasks: %d/%d done\n", s.Tasks.Completed, s.Tasks.Total))
+			fmt.Fprintf(&b, "  Tasks: %d/%d done\n", s.Tasks.Completed, s.Tasks.Total)
 			shown := 0
 			for _, item := range s.Tasks.Items {
 				if shown >= 3 {
 					break
 				}
-				icon := " "
-				if item.Status == "completed" {
+				var icon string
+				switch item.Status {
+				case "completed":
 					icon = "x"
-				} else if item.Status == "in_progress" {
+				case "in_progress":
 					icon = "~"
+				default:
+					icon = " "
 				}
-				b.WriteString(fmt.Sprintf("  [%s] %s\n", icon, item.Subject))
+				fmt.Fprintf(&b, "  [%s] %s\n", icon, item.Subject)
 				shown++
 			}
 		} else {

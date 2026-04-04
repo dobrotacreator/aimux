@@ -89,7 +89,7 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var todos []Todo
 	for rows.Next() {
@@ -98,7 +98,7 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 		if err := rows.Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.ProjectName, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return nil, err
 		}
-		json.Unmarshal([]byte(tagsJSON), &t.Tags)
+		_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
 		if t.Tags == nil {
 			t.Tags = []string{}
 		}
@@ -173,6 +173,6 @@ func (s *Store) getTodo(id int64) (Todo, error) {
 	if err != nil {
 		return Todo{}, err
 	}
-	json.Unmarshal([]byte(tagsJSON), &t.Tags)
+	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
 	return t, nil
 }

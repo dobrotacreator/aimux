@@ -46,7 +46,7 @@ func WriteStatus(dir, sessionName string, e Event) error {
 	// Read existing status
 	s := Status{SessionName: sessionName}
 	if data, err := os.ReadFile(filePath); err == nil {
-		json.Unmarshal(data, &s)
+		_ = json.Unmarshal(data, &s)
 	}
 
 	// Apply event

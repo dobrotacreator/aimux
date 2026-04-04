@@ -3,7 +3,9 @@ package monitor
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -90,7 +92,7 @@ func ReadContainerStatusDir(container, dir string) ([]SessionStatus, error) {
 		if !strings.HasSuffix(name, ".json") || name == "" {
 			continue
 		}
-		data, err := docker.ReadFile(container, filepath.Join(dir, name))
+		data, err := docker.ReadFile(container, path.Join(dir, name))
 		if err != nil {
 			continue
 		}
@@ -106,8 +108,10 @@ func ReadContainerStatusDir(container, dir string) ([]SessionStatus, error) {
 
 // PollAll gathers session statuses from all registered projects.
 // Also discovers tmux sessions that may not have status files yet.
-func PollAll(projects []db.Project) []SessionStatus {
+func PollAll(projects []db.Project) ([]SessionStatus, error) {
 	var all []SessionStatus
+	var errs []error
+	seen := make(map[string]bool) // global dedup across projects
 
 	for _, p := range projects {
 		var statuses []SessionStatus
@@ -118,11 +122,25 @@ func PollAll(projects []db.Project) []SessionStatus {
 			if p.ContainerID == nil || !docker.IsAvailable(*p.ContainerID) {
 				continue
 			}
-			statuses, _ = ReadContainerStatusDir(*p.ContainerID, p.StatusDir)
-			sessions, _ = tmux.ListInContainer(*p.ContainerID)
+			var err error
+			statuses, err = ReadContainerStatusDir(*p.ContainerID, p.StatusDir)
+			if err != nil {
+				errs = append(errs, err)
+			}
+			sessions, err = tmux.ListInContainer(*p.ContainerID)
+			if err != nil {
+				errs = append(errs, err)
+			}
 		case "local":
-			statuses, _ = ReadStatusDir(p.StatusDir)
-			sessions, _ = tmux.ListLocal()
+			var err error
+			statuses, err = ReadStatusDir(p.StatusDir)
+			if err != nil {
+				errs = append(errs, err)
+			}
+			sessions, err = tmux.ListLocal()
+			if err != nil {
+				errs = append(errs, err)
+			}
 		}
 
 		// Index statuses by session name
@@ -146,9 +164,12 @@ func PollAll(projects []db.Project) []SessionStatus {
 		}
 
 		for _, s := range statusMap {
-			all = append(all, s)
+			if !seen[s.SessionName] {
+				seen[s.SessionName] = true
+				all = append(all, s)
+			}
 		}
 	}
 
-	return all
+	return all, errors.Join(errs...)
 }

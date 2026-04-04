@@ -25,15 +25,15 @@ const (
 )
 
 type todosModel struct {
-	store    *db.Store
-	todos    []db.Todo
-	cursor   int
-	width    int
-	height   int
-	mode     todoMode
-	input    textinput.Model
-	editID   int64 // ID of todo being edited
-	filter   db.TodoFilter
+	store  *db.Store
+	todos  []db.Todo
+	cursor int
+	width  int
+	height int
+	mode   todoMode
+	input  textinput.Model
+	editID int64 // ID of todo being edited
+	filter db.TodoFilter
 }
 
 func newTodosModel(store *db.Store) todosModel {
@@ -126,7 +126,7 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 			if value == "" {
 				return m, nil
 			}
-			m.store.CreateTodo(db.Todo{Text: value, Priority: "medium"})
+			_, _ = m.store.CreateTodo(db.Todo{Text: value, Priority: "medium"})
 			return m, m.loadTodos
 
 		case todoEditing:
@@ -138,7 +138,7 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 				for _, t := range m.todos {
 					if t.ID == m.editID {
 						t.Text = value
-						m.store.UpdateTodo(t)
+						_, _ = m.store.UpdateTodo(t)
 						break
 					}
 				}
@@ -167,7 +167,7 @@ func (m todosModel) toggleStatus() (todosModel, tea.Cmd) {
 	if m.cursor >= len(m.todos) {
 		return m, nil
 	}
-	m.store.CycleTodoStatus(m.todos[m.cursor].ID)
+	_, _ = m.store.CycleTodoStatus(m.todos[m.cursor].ID)
 	return m, m.loadTodos
 }
 
@@ -175,7 +175,7 @@ func (m todosModel) deleteCurrent() (todosModel, tea.Cmd) {
 	if m.cursor >= len(m.todos) {
 		return m, nil
 	}
-	m.store.DeleteTodo(m.todos[m.cursor].ID)
+	_ = m.store.DeleteTodo(m.todos[m.cursor].ID)
 	return m, m.loadTodos
 }
 
@@ -211,7 +211,7 @@ func (m todosModel) View() string {
 	if m.filter.Search != nil {
 		filterText += fmt.Sprintf(" | search: %q", *m.filter.Search)
 	}
-	b.WriteString(fmt.Sprintf("  Filter: %s\n", helpStyle.Render(filterText)))
+	fmt.Fprintf(&b, "  Filter: %s\n", helpStyle.Render(filterText))
 	b.WriteString(strings.Repeat("─", m.width))
 	b.WriteString("\n")
 

@@ -11,7 +11,7 @@ func openTestDB(t *testing.T) *Store {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	return store
 }
 
@@ -53,8 +53,12 @@ func TestCreateProjectDuplicateName(t *testing.T) {
 func TestListProjects(t *testing.T) {
 	store := openTestDB(t)
 
-	store.CreateProject(Project{Name: "a", Type: "local", WorkDir: "/a"})
-	store.CreateProject(Project{Name: "b", Type: "docker", ContainerID: strPtr("ctr"), WorkDir: "/b"})
+	if _, err := store.CreateProject(Project{Name: "a", Type: "local", WorkDir: "/a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateProject(Project{Name: "b", Type: "docker", ContainerID: strPtr("ctr"), WorkDir: "/b"}); err != nil {
+		t.Fatal(err)
+	}
 
 	projects, err := store.ListProjects()
 	if err != nil {

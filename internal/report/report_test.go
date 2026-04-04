@@ -49,7 +49,9 @@ func TestWriteStatusNotification(t *testing.T) {
 
 	data, _ := os.ReadFile(filepath.Join(dir, "claude-1.json"))
 	var s Status
-	json.Unmarshal(data, &s)
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatal(err)
+	}
 
 	if s.State != "waiting_for_input" {
 		t.Fatalf("expected 'waiting_for_input', got %q", s.State)
@@ -59,12 +61,18 @@ func TestWriteStatusNotification(t *testing.T) {
 func TestWriteStatusStop(t *testing.T) {
 	dir := t.TempDir()
 
-	WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Edit"})
-	WriteStatus(dir, "claude-1", Event{Type: "stop"})
+	if err := WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Edit"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteStatus(dir, "claude-1", Event{Type: "stop"}); err != nil {
+		t.Fatal(err)
+	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "claude-1.json"))
 	var s Status
-	json.Unmarshal(data, &s)
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatal(err)
+	}
 
 	if s.State != "stopped" {
 		t.Fatalf("expected 'stopped', got %q", s.State)
@@ -75,13 +83,19 @@ func TestWriteStatusPreservesExistingFields(t *testing.T) {
 	dir := t.TempDir()
 
 	// First write
-	WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Bash"})
+	if err := WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Bash"}); err != nil {
+		t.Fatal(err)
+	}
 	// Second write
-	WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Edit"})
+	if err := WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Edit"}); err != nil {
+		t.Fatal(err)
+	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "claude-1.json"))
 	var s Status
-	json.Unmarshal(data, &s)
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatal(err)
+	}
 
 	if s.LastAction != "Edit" {
 		t.Fatalf("expected last_action 'Edit', got %q", s.LastAction)
@@ -92,7 +106,9 @@ func TestAtomicWrite(t *testing.T) {
 	dir := t.TempDir()
 
 	// Write should not leave temp files behind
-	WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Bash"})
+	if err := WriteStatus(dir, "claude-1", Event{Type: "tool_use", ToolName: "Bash"}); err != nil {
+		t.Fatal(err)
+	}
 
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 {
