@@ -162,16 +162,16 @@ func (s *Store) DeleteTodo(id int64) error {
 }
 
 // MarkTodoDone is a convenience for CLI `aimux todo done <id>`
-func (s *Store) MarkTodoDone(id int64) error {
+func (s *Store) MarkTodoDone(id int64) (Todo, error) {
 	res, err := s.db.Exec(`UPDATE todos SET status = 'done', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, id)
 	if err != nil {
-		return err
+		return Todo{}, fmt.Errorf("mark todo done: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("todo %d not found", id)
+		return Todo{}, fmt.Errorf("todo %d not found", id)
 	}
-	return nil
+	return s.getTodo(id)
 }
 
 func (s *Store) getTodo(id int64) (Todo, error) {

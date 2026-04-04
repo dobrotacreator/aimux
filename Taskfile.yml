@@ -8,7 +8,7 @@ tasks:
   build:
     desc: Build for current platform
     cmds:
-      - go build -ldflags="-s -w" -o {{.BINARY}} main.go
+      - go build -ldflags="-s -w -X aimux/cmd.version={{.VERSION}}" -o {{.BINARY}} main.go
 
   build-all:
     desc: Build for all target platforms
@@ -17,12 +17,21 @@ tasks:
   build-darwin:
     desc: Build for macOS (arm64)
     cmds:
-      - GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o {{.BINARY}}-darwin-arm64 main.go
+      - GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w -X aimux/cmd.version={{.VERSION}}" -o {{.BINARY}}-darwin-arm64 main.go
 
   build-linux:
+    desc: Build for Linux (amd64 and arm64)
+    deps: [build-linux-amd64, build-linux-arm64]
+
+  build-linux-amd64:
     desc: Build for Linux (amd64)
     cmds:
-      - GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o {{.BINARY}}-linux-amd64 main.go
+      - GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X aimux/cmd.version={{.VERSION}}" -o {{.BINARY}}-linux-amd64 main.go
+
+  build-linux-arm64:
+    desc: Build for Linux (arm64)
+    cmds:
+      - GOOS=linux GOARCH=arm64 go build -ldflags="-s -w -X aimux/cmd.version={{.VERSION}}" -o {{.BINARY}}-linux-arm64 main.go
 
   test:
     desc: Run tests
@@ -47,4 +56,4 @@ tasks:
   clean:
     desc: Remove build artifacts
     cmds:
-      - rm -f {{.BINARY}} {{.BINARY}}-darwin-arm64 {{.BINARY}}-linux-amd64
+      - rm -f {{.BINARY}} {{.BINARY}}-darwin-arm64 {{.BINARY}}-linux-amd64 {{.BINARY}}-linux-arm64

@@ -21,6 +21,12 @@ var projectAddCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name, _ := cmd.Flags().GetString("name")
 		ptype, _ := cmd.Flags().GetString("type")
+		switch ptype {
+		case "docker", "local":
+			// valid
+		default:
+			return fmt.Errorf("invalid type %q: must be docker or local", ptype)
+		}
 		container, _ := cmd.Flags().GetString("container")
 		workDir, _ := cmd.Flags().GetString("work-dir")
 		statusDir, _ := cmd.Flags().GetString("status-dir")

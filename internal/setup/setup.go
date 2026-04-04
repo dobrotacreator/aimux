@@ -117,42 +117,54 @@ func Local() error {
 }
 
 func findLinuxBinary() (string, error) {
-	// Look for pre-built linux binary next to the current binary
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
 	dir := filepath.Dir(exe)
 
-	// Check for aimux-linux-amd64 in same directory
-	linuxBin := filepath.Join(dir, "aimux-linux-amd64")
-	if _, err := os.Stat(linuxBin); err == nil {
-		return linuxBin, nil
+	// Try architecture-specific binaries
+	for _, arch := range []string{"amd64", "arm64"} {
+		candidate := filepath.Join(dir, "aimux-linux-"+arch)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
 	}
 
-	// If we're already on linux, use the current binary
 	if runtime.GOOS == "linux" {
 		return exe, nil
 	}
 
-	return "", fmt.Errorf("linux binary not found at %s — build it with 'make build-linux'", linuxBin)
+	return "", fmt.Errorf("linux binary not found in %s — build it with 'task build-linux'", dir)
 }
 
 func configureHooksInContainer(container string) error {
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
+	// Detect home directory inside container
+	homeDir, err := docker.Exec(container, "sh", "-c", "echo $HOME")
+	if err != nil {
+		homeDir = "/root" // fallback
+	}
+	homeDir = strings.TrimSpace(homeDir)
+
+	claudeDir := homeDir + "/.claude"
+
 	// Ensure .claude directory exists
-	if _, err := docker.Exec(container, "mkdir", "-p", "/root/.claude"); err != nil {
+	if _, err := docker.Exec(container, "mkdir", "-p", claudeDir); err != nil {
 		return fmt.Errorf("create .claude dir: %w", err)
 	}
 
 	// Read existing settings if any
-	existing, _ := docker.ReadFile(container, "/root/.claude/settings.json")
-	merged := mergeSettings(existing, hooksJSON)
+	existing, _ := docker.ReadFile(container, claudeDir+"/settings.json")
+	merged, err := mergeSettings(existing, hooksJSON)
+	if err != nil {
+		return err
+	}
 
 	// Write via docker exec
-	_, err := docker.Exec(container, "sh", "-c",
-		fmt.Sprintf("echo '%s' > /root/.claude/settings.json", strings.ReplaceAll(string(merged), "'", "'\\''")))
+	_, err = docker.Exec(container, "sh", "-c",
+		fmt.Sprintf("echo '%s' > %s/settings.json", strings.ReplaceAll(string(merged), "'", "\\'\\'\\'"), claudeDir))
 	return err
 }
 
@@ -167,25 +179,27 @@ func configureHooksLocal() error {
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
 	existing, _ := os.ReadFile(settingsPath)
-	merged := mergeSettings(string(existing), hooksJSON)
+	merged, err := mergeSettings(string(existing), hooksJSON)
+	if err != nil {
+		return err
+	}
 
 	return os.WriteFile(settingsPath, merged, 0o644)
 }
 
 // mergeSettings merges hook configuration into existing settings JSON.
 // If no existing settings, returns just the hooks config.
-func mergeSettings(existing string, hooksJSON []byte) []byte {
+func mergeSettings(existing string, hooksJSON []byte) ([]byte, error) {
 	if strings.TrimSpace(existing) == "" {
-		return hooksJSON
+		return hooksJSON, nil
 	}
 
 	var settings map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(existing), &settings); err != nil {
-		return hooksJSON
+		return nil, fmt.Errorf("existing settings.json is corrupt: %w", err)
 	}
 
-	settings["hooks"] = hooksJSON
-	// Actually we need just the hooks value, not the whole object
+	// Extract just the hooks map value
 	var hooks hooksConfig
 	_ = json.Unmarshal(hooksJSON, &hooks)
 
@@ -193,5 +207,5 @@ func mergeSettings(existing string, hooksJSON []byte) []byte {
 	settings["hooks"] = hooksRaw
 
 	merged, _ := json.MarshalIndent(settings, "", "  ")
-	return merged
+	return merged, nil
 }

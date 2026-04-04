@@ -23,6 +23,12 @@ var todoAddCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		priority, _ := cmd.Flags().GetString("priority")
+		switch priority {
+		case "low", "medium", "high":
+			// valid
+		default:
+			return fmt.Errorf("invalid priority %q: must be low, medium, or high", priority)
+		}
 		tagsStr, _ := cmd.Flags().GetString("tag")
 		projectName, _ := cmd.Flags().GetString("project")
 
@@ -125,7 +131,7 @@ var todoDoneCmd = &cobra.Command{
 		}
 		defer func() { _ = store.Close() }()
 
-		if err := store.MarkTodoDone(id); err != nil {
+		if _, err := store.MarkTodoDone(id); err != nil {
 			return err
 		}
 		fmt.Printf("Todo #%d marked as done\n", id)
@@ -133,9 +139,33 @@ var todoDoneCmd = &cobra.Command{
 	},
 }
 
+var todoDeleteCmd = &cobra.Command{
+	Use:   "delete [id]",
+	Short: "Delete a TODO",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		id, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid id: %s", args[0])
+		}
+
+		store, err := openStore()
+		if err != nil {
+			return err
+		}
+		defer func() { _ = store.Close() }()
+
+		if err := store.DeleteTodo(id); err != nil {
+			return err
+		}
+		fmt.Printf("Todo #%d deleted\n", id)
+		return nil
+	},
+}
+
 func init() {
 	rootCmd.AddCommand(todoCmd)
-	todoCmd.AddCommand(todoAddCmd, todoListCmd, todoDoneCmd)
+	todoCmd.AddCommand(todoAddCmd, todoListCmd, todoDoneCmd, todoDeleteCmd)
 
 	todoAddCmd.Flags().String("priority", "medium", "Priority: low, medium, high")
 	todoAddCmd.Flags().String("tag", "", "Comma-separated tags")
