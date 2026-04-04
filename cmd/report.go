@@ -48,14 +48,13 @@ var reportCmd = &cobra.Command{
 			toolName = input.ToolName
 		}
 
-		// Session ID: stdin > tmux
-		sessionName := input.SessionID
+		// Session name: tmux first (needed for attach), stdin session_id as fallback
+		sessionName, _ := tmux.CurrentSession()
 		if sessionName == "" {
-			var err error
-			sessionName, err = tmux.CurrentSession()
-			if err != nil {
-				return fmt.Errorf("cannot determine session: not running as a Claude Code hook and not inside tmux")
-			}
+			sessionName = input.SessionID
+		}
+		if sessionName == "" {
+			return fmt.Errorf("cannot determine session: not inside tmux and no session_id in hook input")
 		}
 
 		return report.WriteStatus(statusDir, sessionName, report.Event{
