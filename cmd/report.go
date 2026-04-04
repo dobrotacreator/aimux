@@ -16,6 +16,12 @@ var reportCmd = &cobra.Command{
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		event, _ := cmd.Flags().GetString("event")
+		switch event {
+		case "tool_use", "notification", "stop":
+			// valid
+		default:
+			return fmt.Errorf("invalid event %q: must be tool_use, notification, or stop", event)
+		}
 		toolName, _ := cmd.Flags().GetString("tool")
 		statusDir, _ := cmd.Flags().GetString("status-dir")
 

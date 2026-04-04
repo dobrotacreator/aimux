@@ -116,7 +116,7 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 
 	var current string
 	if err := tx.QueryRow(`SELECT status FROM todos WHERE id = ?`, id).Scan(&current); err != nil {
-		return Todo{}, fmt.Errorf("todo %d not found", id)
+		return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
 	}
 
 	next := map[string]string{
@@ -156,7 +156,7 @@ func (s *Store) DeleteTodo(id int64) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("todo %d not found", id)
+		return fmt.Errorf("todo %d: %w", id, ErrNotFound)
 	}
 	return nil
 }
@@ -169,7 +169,7 @@ func (s *Store) MarkTodoDone(id int64) (Todo, error) {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return Todo{}, fmt.Errorf("todo %d not found", id)
+		return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
 	}
 	return s.getTodo(id)
 }

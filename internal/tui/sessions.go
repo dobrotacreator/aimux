@@ -28,8 +28,15 @@ func newSessionsModel(store *db.Store) sessionsModel {
 }
 
 func (m sessionsModel) loadSessions() tea.Msg {
-	projects, _ := m.store.ListProjects()
-	statuses, _ := monitor.PollAll(projects)
+	projects, err := m.store.ListProjects()
+	if err != nil {
+		return errMsg{err}
+	}
+	statuses, err := monitor.PollAll(projects)
+	if err != nil {
+		// Non-fatal — return partial results
+		return sessionsMsg(statuses)
+	}
 	return sessionsMsg(statuses)
 }
 
@@ -135,8 +142,10 @@ func (m sessionsModel) View() string {
 			lastAction = string([]rune(lastAction)[:27]) + "..."
 		}
 
+		projName := truncate(s.ProjectName, projW)
+		sessName := truncate(s.SessionName, sessW)
 		line := fmt.Sprintf("  %-*s %-*s %s  %s",
-			projW, s.ProjectName, sessW, s.SessionName, stateText, lastAction)
+			projW, projName, sessW, sessName, stateText, lastAction)
 
 		if i == m.cursor {
 			line = lipgloss.NewStyle().Background(lipgloss.Color("237")).Width(m.width).Render(line)

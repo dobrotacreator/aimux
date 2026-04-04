@@ -61,7 +61,7 @@ func (s *Store) GetProject(name string) (Project, error) {
 		name,
 	).Scan(&p.ID, &p.Name, &p.Type, &p.ContainerID, &p.WorkDir, &p.StatusDir, &p.CreatedAt, &p.UpdatedAt)
 	if err == sql.ErrNoRows {
-		return Project{}, fmt.Errorf("project %q not found", name)
+		return Project{}, fmt.Errorf("project %q: %w", name, ErrNotFound)
 	}
 	if err != nil {
 		return Project{}, fmt.Errorf("get project: %w", err)
@@ -76,7 +76,7 @@ func (s *Store) RemoveProject(name string) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("project %q not found", name)
+		return fmt.Errorf("project %q: %w", name, ErrNotFound)
 	}
 	return nil
 }

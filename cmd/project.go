@@ -28,6 +28,9 @@ var projectAddCmd = &cobra.Command{
 			return fmt.Errorf("invalid type %q: must be docker or local", ptype)
 		}
 		container, _ := cmd.Flags().GetString("container")
+		if ptype == "docker" && container == "" {
+			return fmt.Errorf("--container is required when type is docker")
+		}
 		workDir, _ := cmd.Flags().GetString("work-dir")
 		statusDir, _ := cmd.Flags().GetString("status-dir")
 

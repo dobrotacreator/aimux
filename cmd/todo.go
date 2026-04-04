@@ -86,7 +86,12 @@ var todoListCmd = &cobra.Command{
 			filter.ProjectID = &p.ID
 		}
 		if status != "" {
-			filter.Status = &status
+			switch status {
+			case "todo", "in_progress", "done":
+				filter.Status = &status
+			default:
+				return fmt.Errorf("invalid status %q: must be todo, in_progress, or done", status)
+			}
 		}
 
 		todos, err := store.ListTodos(filter)

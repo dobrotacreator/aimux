@@ -50,7 +50,10 @@ func (m todosModel) isInputMode() bool {
 }
 
 func (m todosModel) loadTodos() tea.Msg {
-	todos, _ := m.store.ListTodos(m.filter)
+	todos, err := m.store.ListTodos(m.filter)
+	if err != nil {
+		return errMsg{err}
+	}
 	return todosMsg(todos)
 }
 
@@ -284,9 +287,15 @@ func (m todosModel) View() string {
 }
 
 func truncate(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
 	runes := []rune(s)
 	if len(runes) <= n {
 		return s
+	}
+	if n <= 3 {
+		return string(runes[:n])
 	}
 	return string(runes[:n-3]) + "..."
 }

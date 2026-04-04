@@ -2,12 +2,16 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
 )
+
+// ErrNotFound is returned when a requested resource doesn't exist.
+var ErrNotFound = errors.New("not found")
 
 type Store struct {
 	db *sql.DB
