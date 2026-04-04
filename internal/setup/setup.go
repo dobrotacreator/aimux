@@ -37,9 +37,14 @@ var defaultHooks = hooksConfig{
 	},
 }
 
+// settingsFile is the Claude Code settings filename to write hooks to.
+// "settings.local.json" (default) is per-machine, not committed to git.
+// "settings.json" is shared across developers.
+const DefaultSettingsFile = "settings.local.json"
+
 // Container sets up aimux inside a Docker container.
 // workDir is the project working directory inside the container where .claude/ will be created.
-func Container(container, workDir string) error {
+func Container(container, workDir, settingsFile string) error {
 	fmt.Printf("Setting up container %q...\n", container)
 
 	// 1. Check container is running
@@ -75,7 +80,7 @@ func Container(container, workDir string) error {
 
 	// 4. Configure Claude Code hooks (project-level, in workDir/.claude/)
 	fmt.Print("  Configuring hooks... ")
-	if err := configureHooksInContainer(container, workDir); err != nil {
+	if err := configureHooksInContainer(container, workDir, settingsFile); err != nil {
 		return fmt.Errorf("configure hooks: %w", err)
 	}
 	fmt.Println("done")
@@ -91,7 +96,7 @@ func Container(container, workDir string) error {
 
 // Local sets up aimux on the local machine.
 // workDir is the project working directory where .claude/ will be created.
-func Local(workDir string) error {
+func Local(workDir, settingsFile string) error {
 	fmt.Println("Setting up local environment...")
 
 	// 1. Check tmux
@@ -103,7 +108,7 @@ func Local(workDir string) error {
 
 	// 2. Configure hooks (project-level, in workDir/.claude/)
 	fmt.Print("  Configuring hooks... ")
-	if err := configureHooksLocal(workDir); err != nil {
+	if err := configureHooksLocal(workDir, settingsFile); err != nil {
 		return fmt.Errorf("configure hooks: %w", err)
 	}
 	fmt.Println("done")
@@ -140,38 +145,35 @@ func findLinuxBinary() (string, error) {
 	return "", fmt.Errorf("linux binary not found in %s — build it with 'task build-linux'", dir)
 }
 
-func configureHooksInContainer(container, workDir string) error {
+func configureHooksInContainer(container, workDir, settingsFile string) error {
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
-	// Write hooks to project-level .claude/ directory (not global $HOME/.claude/)
 	claudeDir := workDir + "/.claude"
 
-	// Ensure .claude directory exists
 	if _, err := docker.Exec(container, "mkdir", "-p", claudeDir); err != nil {
 		return fmt.Errorf("create .claude dir: %w", err)
 	}
 
-	// Read existing project settings if any
-	existing, _ := docker.ReadFile(container, claudeDir+"/settings.json")
+	settingsPath := claudeDir + "/" + settingsFile
+	existing, _ := docker.ReadFile(container, settingsPath)
 	merged, hadHooks, err := mergeSettings(existing, hooksJSON)
 	if err != nil {
 		return err
 	}
 	if hadHooks {
-		fmt.Print("\n  Note: existing hooks found — aimux entries appended (existing hooks preserved)\n  ")
+		fmt.Printf("\n  Note: existing hooks in %s — aimux entries appended (existing preserved)\n  ", settingsFile)
 	}
 
-	// Write settings via stdin (safe — no shell escaping needed)
-	settingsPath := claudeDir + "/settings.json"
 	if err := docker.ExecStdin(container, merged, "tee", settingsPath); err != nil {
 		return fmt.Errorf("write settings: %w", err)
 	}
+	fmt.Printf("(%s) ", settingsFile)
 	return nil
 }
 
-func configureHooksLocal(workDir string) error {
+func configureHooksLocal(workDir, settingsFile string) error {
 	claudeDir := filepath.Join(workDir, ".claude")
-	settingsPath := filepath.Join(claudeDir, "settings.json")
+	settingsPath := filepath.Join(claudeDir, settingsFile)
 
 	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
 		return fmt.Errorf("create .claude dir: %w", err)
@@ -185,9 +187,10 @@ func configureHooksLocal(workDir string) error {
 		return err
 	}
 	if hadHooks {
-		fmt.Print("\n  Note: existing hooks found — aimux entries appended (existing hooks preserved)\n  ")
+		fmt.Printf("\n  Note: existing hooks in %s — aimux entries appended (existing preserved)\n  ", settingsFile)
 	}
 
+	fmt.Printf("(%s) ", settingsFile)
 	return os.WriteFile(settingsPath, merged, 0o644)
 }
 
