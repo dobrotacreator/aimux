@@ -22,6 +22,7 @@ const (
 	todoAdding
 	todoAddingTags
 	todoEditing
+	todoEditingTags
 	todoSearching
 	todoFiltering
 )
@@ -227,15 +228,41 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 			return m, m.loadTodos
 
 		case todoEditing:
-			m.mode = todoNormal
-			m.editID = 0 // reset
 			if value == "" {
+				m.mode = todoNormal
+				m.editID = 0
 				return m, nil
+			}
+			// Save text, move to tag editing step
+			m.pendingText = value
+			m.mode = todoEditingTags
+			// Prefill with current tags
+			for _, t := range m.todos {
+				if t.ID == m.editID {
+					m.input.SetValue(strings.Join(t.Tags, ", "))
+					break
+				}
+			}
+			m.input.Placeholder = "Tags (comma-separated, empty to clear)"
+			m.input.Focus()
+			return m, textinput.Blink
+
+		case todoEditingTags:
+			m.mode = todoNormal
+			var tags []string
+			if value != "" {
+				for _, t := range strings.Split(value, ",") {
+					t = strings.TrimSpace(t)
+					if t != "" {
+						tags = append(tags, t)
+					}
+				}
 			}
 			if m.editID > 0 {
 				for _, t := range m.todos {
 					if t.ID == m.editID {
-						t.Text = value
+						t.Text = m.pendingText
+						t.Tags = tags
 						if _, err := m.store.UpdateTodo(t); err != nil {
 							return m, func() tea.Msg { return errMsg{err} }
 						}
@@ -243,6 +270,8 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 					}
 				}
 			}
+			m.editID = 0
+			m.pendingText = ""
 			return m, m.loadTodos
 
 		case todoSearching:
