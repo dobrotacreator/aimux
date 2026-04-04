@@ -98,8 +98,13 @@ func (m sessionsModel) View() string {
 
 	var b strings.Builder
 
+	// Calculate column widths based on terminal width
+	projW := max(8, m.width*20/100)
+	sessW := max(8, m.width*18/100)
+	stateW := max(10, m.width*22/100)
+
 	// Header
-	header := fmt.Sprintf("  %-16s %-14s %-18s %s", "PROJECT", "SESSION", "STATE", "LAST ACTION")
+	header := fmt.Sprintf("  %-*s %-*s %-*s %s", projW, "PROJECT", sessW, "SESSION", stateW, "STATE", "LAST ACTION")
 	b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("252")).Render(header))
 	b.WriteString("\n")
 	b.WriteString(strings.Repeat("─", m.width))
@@ -108,7 +113,7 @@ func (m sessionsModel) View() string {
 	// Rows
 	visible := m.height - 4 // header + separator + bottom panel space
 	if visible < 1 {
-		visible = 10
+		visible = 1
 	}
 
 	start := 0
@@ -120,18 +125,18 @@ func (m sessionsModel) View() string {
 		s := m.sessions[i]
 
 		icon := stateIcon(s.State)
-		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %-15s", icon, s.State))
+		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %-*s", icon, stateW-2, s.State))
 
 		lastAction := s.LastAction
 		if lastAction == "" {
 			lastAction = "—"
 		}
-		if len(lastAction) > 30 {
-			lastAction = lastAction[:27] + "..."
+		if runeCount := len([]rune(lastAction)); runeCount > 30 {
+			lastAction = string([]rune(lastAction)[:27]) + "..."
 		}
 
-		line := fmt.Sprintf("  %-16s %-14s %s  %s",
-			s.ProjectName, s.SessionName, stateText, lastAction)
+		line := fmt.Sprintf("  %-*s %-*s %s  %s",
+			projW, s.ProjectName, sessW, s.SessionName, stateText, lastAction)
 
 		if i == m.cursor {
 			line = lipgloss.NewStyle().Background(lipgloss.Color("237")).Width(m.width).Render(line)
@@ -160,7 +165,7 @@ func (m sessionsModel) View() string {
 				case "completed":
 					icon = "x"
 				case "in_progress":
-					icon = "~"
+					icon = ">"
 				default:
 					icon = " "
 				}

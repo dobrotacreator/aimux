@@ -45,6 +45,10 @@ func newTodosModel(store *db.Store) todosModel {
 	}
 }
 
+func (m todosModel) isInputMode() bool {
+	return m.mode != todoNormal
+}
+
 func (m todosModel) loadTodos() tea.Msg {
 	todos, _ := m.store.ListTodos(m.filter)
 	return todosMsg(todos)
@@ -126,7 +130,9 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 			if value == "" {
 				return m, nil
 			}
-			_, _ = m.store.CreateTodo(db.Todo{Text: value, Priority: "medium"})
+			if _, err := m.store.CreateTodo(db.Todo{Text: value, Priority: "medium"}); err != nil {
+				return m, func() tea.Msg { return errMsg{err} }
+			}
 			return m, m.loadTodos
 
 		case todoEditing:
@@ -138,7 +144,9 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 				for _, t := range m.todos {
 					if t.ID == m.editID {
 						t.Text = value
-						_, _ = m.store.UpdateTodo(t)
+						if _, err := m.store.UpdateTodo(t); err != nil {
+							return m, func() tea.Msg { return errMsg{err} }
+						}
 						break
 					}
 				}
@@ -167,7 +175,9 @@ func (m todosModel) toggleStatus() (todosModel, tea.Cmd) {
 	if m.cursor >= len(m.todos) {
 		return m, nil
 	}
-	_, _ = m.store.CycleTodoStatus(m.todos[m.cursor].ID)
+	if _, err := m.store.CycleTodoStatus(m.todos[m.cursor].ID); err != nil {
+		return m, func() tea.Msg { return errMsg{err} }
+	}
 	return m, m.loadTodos
 }
 
@@ -175,7 +185,9 @@ func (m todosModel) deleteCurrent() (todosModel, tea.Cmd) {
 	if m.cursor >= len(m.todos) {
 		return m, nil
 	}
-	_ = m.store.DeleteTodo(m.todos[m.cursor].ID)
+	if err := m.store.DeleteTodo(m.todos[m.cursor].ID); err != nil {
+		return m, func() tea.Msg { return errMsg{err} }
+	}
 	return m, m.loadTodos
 }
 
@@ -226,7 +238,7 @@ func (m todosModel) View() string {
 
 	visible := m.height - 6
 	if visible < 1 {
-		visible = 10
+		visible = 1
 	}
 
 	start := 0
@@ -234,12 +246,18 @@ func (m todosModel) View() string {
 		start = m.cursor - visible + 1
 	}
 
+	// Calculate column widths based on terminal width
+	prioW := max(6, m.width*8/100)
+	statusW := max(12, m.width*14/100)
+	textW := max(10, m.width*36/100)
+	projW := max(8, m.width*14/100)
+
 	for i := start; i < len(m.todos) && i < start+visible; i++ {
 		t := m.todos[i]
 
-		prio := priorityStyle(t.Priority).Render(fmt.Sprintf("%-6s", strings.ToUpper(t.Priority)))
+		prio := priorityStyle(t.Priority).Render(fmt.Sprintf("%-*s", prioW, strings.ToUpper(t.Priority)))
 
-		statusText := fmt.Sprintf("[%-10s]", t.Status)
+		statusText := fmt.Sprintf("[%-*s]", statusW-2, t.Status)
 
 		project := "—"
 		if t.ProjectName != "" {
@@ -251,8 +269,8 @@ func (m todosModel) View() string {
 			tags = "#" + strings.Join(t.Tags, " #")
 		}
 
-		line := fmt.Sprintf("  %s %s %-30s %-12s %s",
-			prio, statusText, truncate(t.Text, 30), project, tags)
+		line := fmt.Sprintf("  %s %s %-*s %-*s %s",
+			prio, statusText, textW, truncate(t.Text, textW), projW, project, tags)
 
 		if i == m.cursor {
 			line = lipgloss.NewStyle().Background(lipgloss.Color("237")).Width(m.width).Render(line)
@@ -266,8 +284,9 @@ func (m todosModel) View() string {
 }
 
 func truncate(s string, n int) string {
-	if len(s) <= n {
+	runes := []rune(s)
+	if len(runes) <= n {
 		return s
 	}
-	return s[:n-3] + "..."
+	return string(runes[:n-3]) + "..."
 }
