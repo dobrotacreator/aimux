@@ -39,7 +39,6 @@ No TUI tests (bubbletea models are hard to unit test). DB layer has full coverag
 
 ## Gotchas
 
-- `todos.tags` column still exists in the schema (legacy, kept for `json_each` migration). Don't read from it — use `todo_tags` junction table.
 - `WindowSizeMsg` must NOT have an early return in `app.go` — it needs to propagate to the active tab.
 - `editID` must be reset AFTER the check, not before (was a bug — the two-step edit flow depends on it).
 - Docker `Exec` has 10s timeout. For long operations (apt-get), use `ExecLong` (5 min).

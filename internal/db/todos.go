@@ -46,7 +46,7 @@ func (s *Store) CreateTodo(t Todo) (Todo, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.Exec(
-		`INSERT INTO todos (text, status, priority, tags, project_id) VALUES (?, ?, ?, '[]', ?)`,
+		`INSERT INTO todos (text, status, priority, project_id) VALUES (?, ?, ?, ?)`,
 		t.Text, t.Status, t.Priority, t.ProjectID,
 	)
 	if err != nil {

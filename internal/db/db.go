@@ -75,7 +75,6 @@ func (s *Store) migrate() error {
 			text TEXT NOT NULL,
 			status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN ('todo', 'in_progress', 'done')),
 			priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low', 'medium', 'high')),
-			tags TEXT NOT NULL DEFAULT '[]',
 			project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -116,26 +115,9 @@ func (s *Store) migrate() error {
 		return fmt.Errorf("create todo_tags index: %w", err)
 	}
 
-	// Migrate existing JSON tags to normalized tables (only runs if tags column still has data)
-	_, err = tx.Exec(`
-		INSERT OR IGNORE INTO tags (name)
-		SELECT DISTINCT value FROM todos, json_each(todos.tags)
-		WHERE todos.tags != '[]'
-	`)
-	if err != nil {
-		return fmt.Errorf("migrate tags data: %w", err)
-	}
-
-	_, err = tx.Exec(`
-		INSERT OR IGNORE INTO todo_tags (todo_id, tag_id)
-		SELECT todos.id, tags.id
-		FROM todos, json_each(todos.tags) AS je
-		JOIN tags ON tags.name = je.value
-		WHERE todos.tags != '[]'
-	`)
-	if err != nil {
-		return fmt.Errorf("migrate todo_tags data: %w", err)
-	}
+	// Drop legacy tags JSON column if it exists (was migrated to tags+todo_tags)
+	// SQLite 3.35.0+ supports ALTER TABLE DROP COLUMN
+	_, _ = tx.Exec(`ALTER TABLE todos DROP COLUMN tags`)
 
 	return tx.Commit()
 }
