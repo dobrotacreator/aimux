@@ -167,6 +167,50 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 	return t, nil
 }
 
+// CycleTodoPriority cycles a todo's priority: low → medium → high → low.
+func (s *Store) CycleTodoPriority(id int64) (Todo, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Todo{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var current string
+	if err := tx.QueryRow(`SELECT priority FROM todos WHERE id = ?`, id).Scan(&current); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
+		}
+		return Todo{}, fmt.Errorf("cycle todo %d priority: %w", id, err)
+	}
+
+	next := map[string]string{
+		"low":    "medium",
+		"medium": "high",
+		"high":   "low",
+	}[current]
+
+	_, err = tx.Exec(`UPDATE todos SET priority = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, next, id)
+	if err != nil {
+		return Todo{}, fmt.Errorf("update todo priority: %w", err)
+	}
+
+	var t Todo
+	var tagsJSON string
+	err = tx.QueryRow(
+		`SELECT id, text, status, priority, tags, project_id, created_at, updated_at FROM todos WHERE id = ?`, id,
+	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		return Todo{}, fmt.Errorf("read updated todo: %w", err)
+	}
+	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
+
+	if err := tx.Commit(); err != nil {
+		return Todo{}, fmt.Errorf("commit: %w", err)
+	}
+
+	return t, nil
+}
+
 func (s *Store) UpdateTodo(t Todo) (Todo, error) {
 	tagsJSON, _ := json.Marshal(t.Tags)
 	res, err := s.db.Exec(

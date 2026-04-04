@@ -291,3 +291,36 @@ func TestDeleteTodoNotFound(t *testing.T) {
 		t.Fatalf("expected ErrNotFound, got: %v", err)
 	}
 }
+
+func TestCycleTodoPriority(t *testing.T) {
+	store := openTestDB(t)
+
+	todo, _ := store.CreateTodo(Todo{Text: "task", Priority: "low"})
+
+	// low → medium
+	updated, err := store.CycleTodoPriority(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Priority != "medium" {
+		t.Fatalf("expected 'medium', got %q", updated.Priority)
+	}
+
+	// medium → high
+	updated, err = store.CycleTodoPriority(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Priority != "high" {
+		t.Fatalf("expected 'high', got %q", updated.Priority)
+	}
+
+	// high → low
+	updated, err = store.CycleTodoPriority(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Priority != "low" {
+		t.Fatalf("expected 'low', got %q", updated.Priority)
+	}
+}

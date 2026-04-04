@@ -156,6 +156,8 @@ func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 			m.input.Placeholder = "Search..."
 			m.input.Focus()
 			return m, textinput.Blink
+		case key.Matches(msg, keys.Priority):
+			return m.cyclePriority()
 		case key.Matches(msg, keys.Filter):
 			m.mode = todoFiltering
 			m.initFilterBar()
@@ -321,6 +323,16 @@ func (m todosModel) toggleStatus() (todosModel, tea.Cmd) {
 	return m, m.loadTodos
 }
 
+func (m todosModel) cyclePriority() (todosModel, tea.Cmd) {
+	if m.cursor >= len(m.todos) {
+		return m, nil
+	}
+	if _, err := m.store.CycleTodoPriority(m.todos[m.cursor].ID); err != nil {
+		return m, func() tea.Msg { return errMsg{err} }
+	}
+	return m, m.loadTodos
+}
+
 func (m todosModel) deleteCurrent() (todosModel, tea.Cmd) {
 	if m.cursor >= len(m.todos) {
 		return m, nil
@@ -338,7 +350,7 @@ func (m todosModel) StatusHint() string {
 	if m.hasActiveFilters() {
 		return "↑↓ navigate | Esc clear filters | f filter | / search | ? help"
 	}
-	return "↑↓ navigate | a add | e edit | d delete | f filter | / search | ? help"
+	return "↑↓ navigate | a add | e edit | d delete | p priority | f filter | / search | ? help"
 }
 
 func (m todosModel) hasActiveFilters() bool {

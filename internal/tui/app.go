@@ -182,6 +182,7 @@ func (a App) View() string {
 			fmt.Sprintf("  %-12s %s", keys.Search.Help().Key, keys.Search.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Refresh.Help().Key, keys.Refresh.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Setup.Help().Key, keys.Setup.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Priority.Help().Key, keys.Priority.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Help.Help().Key, "toggle help"),
 			fmt.Sprintf("  %-12s %s", keys.Quit.Help().Key, keys.Quit.Help().Desc),
 		}
