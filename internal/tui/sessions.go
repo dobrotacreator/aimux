@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"aimux/internal/db"
 	"aimux/internal/monitor"
@@ -259,8 +260,10 @@ func (m sessionsModel) View() string {
 // viewEmpty renders the empty state with a centered message.
 func (m sessionsModel) viewEmpty() string {
 	icon := textDimStyle.Render("○")
-	title := textPrimaryStyle.Render("No active sessions")
-	hint := textMutedStyle.Render("Go to Projects tab and press n to start one")
+	title := textMutedStyle.Render("No active sessions")
+	hint := textMutedStyle.Render("Go to ") + primaryStyle.Render("Projects") +
+		textMutedStyle.Render(" tab and press ") + textSecondaryStyle.Render("n") +
+		textMutedStyle.Render(" to start one")
 
 	content := fmt.Sprintf("\n\n\n%s\n\n%s\n\n%s\n", icon, title, hint)
 
@@ -314,8 +317,13 @@ func (m sessionsModel) viewDetailCard(s monitor.SessionStatus) string {
 	} else {
 		icon = stateIcon(s.State)
 	}
+	var timer string
+	if !s.Timestamp.IsZero() {
+		ago := time.Since(s.Timestamp)
+		timer = "  " + textDimStyle.Render(fmt.Sprintf("⏱ %dm ago", int(ago.Minutes())))
+	}
 	headerText := primaryStyle.Bold(true).Render(s.ProjectName+" / "+s.SessionName) +
-		"  " + stateStyle(s.State).Render(icon+" "+s.State)
+		"  " + stateStyle(s.State).Render(icon+" "+s.State) + timer
 	b.WriteString("  " + headerText + "\n")
 
 	if s.Tasks != nil && s.Tasks.Total > 0 {
@@ -328,8 +336,8 @@ func (m sessionsModel) viewDetailCard(s monitor.SessionStatus) string {
 		}
 		bar := primaryStyle.Render(strings.Repeat("█", doneW)) +
 			textDimStyle.Render(strings.Repeat("░", emptyW))
-		progress := textMutedStyle.Render(fmt.Sprintf("  %d/%d", s.Tasks.Completed, s.Tasks.Total))
-		b.WriteString("  " + bar + progress + "\n")
+		progress := textMutedStyle.Render(fmt.Sprintf(" %d/%d done", s.Tasks.Completed, s.Tasks.Total))
+		b.WriteString("  " + textMutedStyle.Render("Progress ") + bar + progress + "\n")
 
 		// Task list only when height >= 30
 		if m.height >= 30 {
@@ -363,12 +371,8 @@ func (m sessionsModel) viewDetailCard(s monitor.SessionStatus) string {
 
 	return lipgloss.NewStyle().
 		Background(colorBgDetail).
-		BorderStyle(lipgloss.NormalBorder()).
+		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colorBorder).
-		BorderTop(true).
-		BorderBottom(false).
-		BorderLeft(false).
-		BorderRight(false).
 		Width(cardW).
 		Padding(1, 0).
 		Render(b.String())

@@ -143,7 +143,7 @@ func renderHelpPanel(width int, t tab) string {
 
 	return lipgloss.NewStyle().
 		Background(colorBgDetail).
-		BorderStyle(lipgloss.NormalBorder()).
+		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(colorBorder).
 		BorderTop(true).
 		BorderBottom(true).

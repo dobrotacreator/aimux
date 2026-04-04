@@ -775,18 +775,23 @@ func (m projectsModel) renderContainerDropdown(maxW int) string {
 		return textDimStyle.Render("    (no containers found)\n")
 	}
 
+	query := strings.ToLower(strings.TrimSpace(m.form[formContainer].Value()))
+
 	var b strings.Builder
 	visible := min(len(filtered), 5) // show max 5 items
 	for i := 0; i < visible; i++ {
 		c := filtered[i]
 		nameStr := truncate(c.name, maxW-20)
 
+		// Highlight matching substring
+		highlightedName := m.highlightMatch(nameStr, query)
+
 		var line string
 		if i == m.containerCursor {
-			line = primaryStyle.Render("  \u25b8 " + nameStr)
+			line = primaryStyle.Render("  \u25b8 ") + highlightedName
 			line += textMutedStyle.Render("  " + truncate(c.status, 14))
 		} else {
-			line = textMutedStyle.Render("    " + nameStr)
+			line = "    " + highlightedName
 			line += textDimStyle.Render("  " + truncate(c.status, 14))
 		}
 		b.WriteString(line)
@@ -799,6 +804,21 @@ func (m projectsModel) renderContainerDropdown(maxW int) string {
 	return b.String()
 }
 
+// highlightMatch renders a container name with the matching query substring highlighted.
+func (m projectsModel) highlightMatch(name, query string) string {
+	if query == "" {
+		return textSecondaryStyle.Render(name)
+	}
+	idx := strings.Index(strings.ToLower(name), query)
+	if idx < 0 {
+		return textSecondaryStyle.Render(name)
+	}
+	before := name[:idx]
+	match := name[idx : idx+len(query)]
+	after := name[idx+len(query):]
+	return textSecondaryStyle.Render(before) + primaryStyle.Render(match) + textSecondaryStyle.Render(after)
+}
+
 func (m projectsModel) viewConfirmCard() string {
 	cardW := min(m.width-4, 50)
 	if cardW < 30 {
@@ -807,16 +827,13 @@ func (m projectsModel) viewConfirmCard() string {
 
 	var content strings.Builder
 
-	content.WriteString(errorStyle.Bold(true).Render("DELETE PROJECT"))
+	content.WriteString(errorStyle.Bold(true).Render(fmt.Sprintf("Delete project %q?", m.confirmName)))
 	content.WriteString("\n\n")
-	content.WriteString(textPrimaryStyle.Render(fmt.Sprintf("Delete project %q?", m.confirmName)))
+	content.WriteString(textDimStyle.Render("This will not remove the container or files."))
 	content.WriteString("\n\n")
-	content.WriteString(textMutedStyle.Render("This will remove the project from the database."))
-	content.WriteString("\n")
-	content.WriteString(textMutedStyle.Render("Sessions and containers are not affected."))
-	content.WriteString("\n\n")
-	content.WriteString(errorStyle.Render("y") + textMutedStyle.Render(" confirm  ") +
-		textPrimaryStyle.Render("n") + textMutedStyle.Render(" cancel"))
+	content.WriteString("Press " + errorStyle.Render("y") + textMutedStyle.Render(" to confirm") +
+		textMutedStyle.Render(" · ") +
+		textSecondaryStyle.Render("n") + textMutedStyle.Render(" / esc to cancel"))
 
 	card := lipgloss.NewStyle().
 		Background(colorBgDetail).
@@ -835,25 +852,19 @@ func (m projectsModel) viewSetupCard() string {
 		cardW = 30
 	}
 
-	ctr := ""
-	if m.newProject != nil && m.newProject.ContainerID != nil {
-		ctr = *m.newProject.ContainerID
-	}
-
 	var content strings.Builder
 
-	content.WriteString(successStyle.Bold(true).Render("\u2713 PROJECT CREATED"))
-	content.WriteString("\n\n")
+	name := ""
 	if m.newProject != nil {
-		content.WriteString(textPrimaryStyle.Render(fmt.Sprintf("Project %q added.", m.newProject.Name)))
-		content.WriteString("\n\n")
+		name = m.newProject.Name
 	}
-	content.WriteString(textMutedStyle.Render(fmt.Sprintf("Run setup for container %q?", ctr)))
-	content.WriteString("\n")
-	content.WriteString(textMutedStyle.Render("This installs Claude Code hooks inside the container."))
+	content.WriteString(successStyle.Bold(true).Render(fmt.Sprintf("\u2713 Project %q created", name)))
 	content.WriteString("\n\n")
-	content.WriteString(successStyle.Render("y") + textMutedStyle.Render(" run setup  ") +
-		textPrimaryStyle.Render("n") + textMutedStyle.Render(" skip"))
+	content.WriteString(textSecondaryStyle.Render("Run setup to install hooks and configure the container?"))
+	content.WriteString("\n\n")
+	content.WriteString("Press " + successStyle.Render("y") + textMutedStyle.Render(" to setup") +
+		textMutedStyle.Render(" · ") +
+		textSecondaryStyle.Render("n") + textMutedStyle.Render(" to skip"))
 
 	card := lipgloss.NewStyle().
 		Background(colorBgDetail).

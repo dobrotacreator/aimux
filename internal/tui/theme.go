@@ -41,7 +41,7 @@ var (
 			Foreground(colorTextDim)
 
 	textPrimaryStyle   = lipgloss.NewStyle().Foreground(colorTextPrimary)
-	textSecondaryStyle = lipgloss.NewStyle().Foreground(colorTextSecondary) //nolint:unused // design system
+	textSecondaryStyle = lipgloss.NewStyle().Foreground(colorTextSecondary)
 	textMutedStyle     = lipgloss.NewStyle().Foreground(colorTextMuted)
 	textDimStyle       = lipgloss.NewStyle().Foreground(colorTextDim)
 

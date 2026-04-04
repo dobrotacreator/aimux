@@ -809,6 +809,21 @@ func (m todosModel) viewFilterBar() string {
 				content.WriteString("\n")
 			}
 		}
+
+		// Result count line
+		var activeVals []string
+		for _, v := range m.filterBar.values {
+			if toggleMap[v] {
+				activeVals = append(activeVals, v)
+			}
+		}
+		if len(activeVals) > 0 {
+			content.WriteString("\n\n")
+			summary := textDimStyle.Render("Filter: ") +
+				textMutedStyle.Render(strings.Join(activeVals, ", ")) +
+				textDimStyle.Render(fmt.Sprintf(" · %d results", len(m.todos)))
+			content.WriteString(summary)
+		}
 	}
 
 	card := lipgloss.NewStyle().
@@ -862,14 +877,14 @@ func (m todosModel) viewInputCard() string {
 		if len(savedText) > cardW-10 {
 			savedText = truncate(savedText, cardW-10)
 		}
-		content.WriteString(textDimStyle.Render("  Text: ") + textMutedStyle.Render(savedText))
+		content.WriteString(textDimStyle.Render("  Text  ") + textMutedStyle.Render(savedText))
 		content.WriteString("\n")
-		content.WriteString(primaryStyle.Render("▸ Tags: ") + m.input.View())
+		content.WriteString(primaryStyle.Render("▸ Tags  ") + m.input.View())
 	} else {
 		// Step 1: text active, tags dimmed
-		content.WriteString(primaryStyle.Render("▸ Text: ") + m.input.View())
+		content.WriteString(primaryStyle.Render("▸ Text  ") + m.input.View())
 		content.WriteString("\n")
-		content.WriteString(textDimStyle.Render("  Tags: ") + textDimStyle.Render("(next step)"))
+		content.WriteString(textDimStyle.Render("  Tags  ") + textDimStyle.Render("(next step)"))
 	}
 
 	card := lipgloss.NewStyle().

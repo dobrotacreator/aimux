@@ -33,7 +33,7 @@ func renderHeader(width int, counts sessionCounts, uptime string) string {
 			counters = append(counters, warningStyle.Render(fmt.Sprintf("● %d", counts.waiting)))
 		}
 		if counts.stopped > 0 {
-			counters = append(counters, textDimStyle.Render(fmt.Sprintf("● %d", counts.stopped)))
+			counters = append(counters, textDimStyle.Render(fmt.Sprintf("○ %d", counts.stopped)))
 		}
 		if len(counters) > 0 {
 			left = logo + sep + strings.Join(counters, " ")
@@ -42,7 +42,7 @@ func renderHeader(width int, counts sessionCounts, uptime string) string {
 
 	right := ""
 	if width >= 90 {
-		right = textDimStyle.Render("⏱ " + uptime)
+		right = textDimStyle.Render("⏱ uptime " + uptime)
 	}
 
 	leftW := lipgloss.Width(left)
