@@ -19,21 +19,23 @@ type todoMode int
 const (
 	todoNormal todoMode = iota
 	todoAdding
+	todoAddingTags
 	todoEditing
 	todoSearching
 )
 
 type todosModel struct {
-	store   *db.Store
-	todos   []db.Todo
-	cursor  int
-	width   int
-	height  int
-	mode    todoMode
-	input   textinput.Model
-	editID  int64 // ID of todo being edited
-	filter  db.TodoFilter
-	loading bool
+	store       *db.Store
+	todos       []db.Todo
+	cursor      int
+	width       int
+	height      int
+	mode        todoMode
+	input       textinput.Model
+	editID      int64 // ID of todo being edited
+	pendingText string
+	filter      db.TodoFilter
+	loading     bool
 }
 
 func newTodosModel(store *db.Store) todosModel {
@@ -120,6 +122,7 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 		wasSearching := m.mode == todoSearching
 		m.mode = todoNormal
 		m.editID = 0 // reset
+		m.pendingText = ""
 		m.input.Blur()
 		if wasSearching {
 			m.filter.Search = nil
@@ -132,13 +135,36 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 
 		switch m.mode {
 		case todoAdding:
-			m.mode = todoNormal
 			if value == "" {
+				m.mode = todoNormal
 				return m, nil
 			}
-			if _, err := m.store.CreateTodo(db.Todo{Text: value, Priority: "medium"}); err != nil {
+			m.pendingText = value
+			m.mode = todoAddingTags
+			m.input.SetValue("")
+			m.input.Placeholder = "Tags (comma-separated, empty to skip)"
+			m.input.Focus()
+			return m, textinput.Blink
+
+		case todoAddingTags:
+			m.mode = todoNormal
+			var tags []string
+			if value != "" {
+				for _, t := range strings.Split(value, ",") {
+					t = strings.TrimSpace(t)
+					if t != "" {
+						tags = append(tags, t)
+					}
+				}
+			}
+			if _, err := m.store.CreateTodo(db.Todo{
+				Text:     m.pendingText,
+				Priority: "medium",
+				Tags:     tags,
+			}); err != nil {
 				return m, func() tea.Msg { return errMsg{err} }
 			}
+			m.pendingText = ""
 			return m, m.loadTodos
 
 		case todoEditing:
