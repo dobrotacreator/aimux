@@ -11,6 +11,18 @@ task fmt            # format code
 
 Pre-commit hooks (lefthook): golangci-lint auto-runs on staged .go files.
 
+## Session Management
+
+```bash
+aimux start <project>              # create detached tmux session with claude
+aimux start <project> --attach     # create and attach
+aimux start <project> --name fix1  # custom session name suffix
+```
+
+TUI: `n` on Projects tab creates a session for the selected project.
+
+Sessions are named `claude-<project>-<N>` (auto-incremented).
+
 ## Project Structure
 
 - `cmd/` — Cobra CLI commands. `root.go` has `PersistentPreRunE` that opens the DB store for all subcommands except `version`, `report`, `setup`.
