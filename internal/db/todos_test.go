@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -213,6 +214,9 @@ func TestMarkTodoDoneNotFound(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for nonexistent todo")
 	}
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got: %v", err)
+	}
 }
 
 func TestDeleteTodoNotFound(t *testing.T) {
@@ -220,5 +224,8 @@ func TestDeleteTodoNotFound(t *testing.T) {
 	err := store.DeleteTodo(999)
 	if err == nil {
 		t.Fatal("expected error for nonexistent todo")
+	}
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got: %v", err)
 	}
 }

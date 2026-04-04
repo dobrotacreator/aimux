@@ -31,6 +31,7 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping db: %w", err)
 	}
+	db.SetMaxOpenConns(1)
 
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
@@ -82,6 +83,11 @@ func (s *Store) migrate() error {
 	`)
 	if err != nil {
 		return fmt.Errorf("create todos table: %w", err)
+	}
+
+	_, err = tx.Exec(`CREATE INDEX IF NOT EXISTS idx_todos_project_id ON todos(project_id)`)
+	if err != nil {
+		return fmt.Errorf("create index: %w", err)
 	}
 
 	return tx.Commit()

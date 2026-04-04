@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -150,19 +151,22 @@ func (a App) View() string {
 
 	// Active tab content
 	if a.showHelp {
-		help := `  Keyboard shortcuts:
-  ↑/k, ↓/j   Navigate
-  Tab         Switch tab
-  Enter       Attach to session / Toggle TODO status
-  a           Add TODO
-  e           Edit TODO
-  d           Delete TODO
-  f           Cycle filter
-  /           Search
-  r           Refresh
-  ?           Toggle help
-  q, Ctrl+C   Quit`
-		b.WriteString(help)
+		helpLines := []string{
+			"  Keyboard shortcuts:",
+			fmt.Sprintf("  %-12s %s", keys.Up.Help().Key, keys.Up.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Down.Help().Key, keys.Down.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Tab.Help().Key, keys.Tab.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Enter.Help().Key, keys.Enter.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Add.Help().Key, keys.Add.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Edit.Help().Key, keys.Edit.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Delete.Help().Key, keys.Delete.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Filter.Help().Key, keys.Filter.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Search.Help().Key, keys.Search.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Refresh.Help().Key, keys.Refresh.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Help.Help().Key, "toggle help"),
+			fmt.Sprintf("  %-12s %s", keys.Quit.Help().Key, keys.Quit.Help().Desc),
+		}
+		b.WriteString(strings.Join(helpLines, "\n"))
 	} else {
 		switch a.activeTab {
 		case sessionsTab:

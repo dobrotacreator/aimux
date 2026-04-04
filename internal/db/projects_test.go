@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -85,8 +86,12 @@ func TestRemoveProject(t *testing.T) {
 
 func TestRemoveProjectNotFound(t *testing.T) {
 	store := openTestDB(t)
-	if err := store.RemoveProject("nonexistent"); err == nil {
+	err := store.RemoveProject("nonexistent")
+	if err == nil {
 		t.Fatal("expected error removing nonexistent project")
+	}
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got: %v", err)
 	}
 }
 

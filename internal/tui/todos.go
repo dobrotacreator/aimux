@@ -117,6 +117,7 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 	case "esc":
 		wasSearching := m.mode == todoSearching
 		m.mode = todoNormal
+		m.editID = 0 // reset
 		m.input.Blur()
 		if wasSearching {
 			m.filter.Search = nil
@@ -140,6 +141,7 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 
 		case todoEditing:
 			m.mode = todoNormal
+			m.editID = 0 // reset
 			if value == "" {
 				return m, nil
 			}
@@ -240,6 +242,9 @@ func (m todosModel) View() string {
 	}
 
 	visible := m.height - 6
+	if m.mode != todoNormal {
+		visible -= 2 // account for input field + blank line
+	}
 	if visible < 1 {
 		visible = 1
 	}
