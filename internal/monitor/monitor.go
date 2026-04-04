@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -165,6 +166,10 @@ func PollAll(ctx context.Context, projects []db.Project) ([]SessionStatus, error
 			}
 		}
 	}
+
+	sort.Slice(all, func(i, j int) bool {
+		return all[i].SessionName < all[j].SessionName
+	})
 
 	return all, errors.Join(errs...)
 }

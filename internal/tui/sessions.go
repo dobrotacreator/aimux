@@ -49,7 +49,21 @@ func (m sessionsModel) Update(msg tea.Msg) (sessionsModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case sessionsWithErrMsg:
 		m.loading = false
+		// Remember selected session name
+		var selectedName string
+		if m.cursor < len(m.sessions) {
+			selectedName = m.sessions[m.cursor].SessionName
+		}
 		m.sessions = msg.sessions
+		// Restore cursor to same session
+		if selectedName != "" {
+			for i, s := range m.sessions {
+				if s.SessionName == selectedName {
+					m.cursor = i
+					break
+				}
+			}
+		}
 		if m.cursor >= len(m.sessions) {
 			m.cursor = max(0, len(m.sessions)-1)
 		}
