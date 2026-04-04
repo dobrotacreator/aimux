@@ -42,7 +42,13 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) migrate() error {
-	_, err := s.db.Exec(`
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin migration: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	_, err = tx.Exec(`
 		CREATE TABLE IF NOT EXISTS projects (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name TEXT NOT NULL UNIQUE,
@@ -52,8 +58,13 @@ func (s *Store) migrate() error {
 			status_dir TEXT NOT NULL DEFAULT '/tmp/claude-status',
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);
+		)
+	`)
+	if err != nil {
+		return fmt.Errorf("create projects table: %w", err)
+	}
 
+	_, err = tx.Exec(`
 		CREATE TABLE IF NOT EXISTS todos (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			text TEXT NOT NULL,
@@ -63,9 +74,13 @@ func (s *Store) migrate() error {
 			project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);
+		)
 	`)
-	return err
+	if err != nil {
+		return fmt.Errorf("create todos table: %w", err)
+	}
+
+	return tx.Commit()
 }
 
 // DefaultDBPath returns ~/.aimux/aimux.db

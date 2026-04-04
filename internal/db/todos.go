@@ -87,7 +87,7 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 
 	rows, err := s.db.Query(query, args...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list todos: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -96,7 +96,7 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 		var t Todo
 		var tagsJSON string
 		if err := rows.Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.ProjectName, &t.CreatedAt, &t.UpdatedAt); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("list todos: %w", err)
 		}
 		_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
 		if t.Tags == nil {
@@ -108,8 +108,14 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 }
 
 func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Todo{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var current string
-	if err := s.db.QueryRow(`SELECT status FROM todos WHERE id = ?`, id).Scan(&current); err != nil {
+	if err := tx.QueryRow(`SELECT status FROM todos WHERE id = ?`, id).Scan(&current); err != nil {
 		return Todo{}, fmt.Errorf("todo %d not found", id)
 	}
 
@@ -119,9 +125,13 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 		"done":        "todo",
 	}[current]
 
-	_, err := s.db.Exec(`UPDATE todos SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, next, id)
+	_, err = tx.Exec(`UPDATE todos SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, next, id)
 	if err != nil {
 		return Todo{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return Todo{}, fmt.Errorf("commit: %w", err)
 	}
 
 	return s.getTodo(id)
@@ -134,7 +144,7 @@ func (s *Store) UpdateTodo(t Todo) (Todo, error) {
 		t.Text, t.Priority, string(tagsJSON), t.ProjectID, t.ID,
 	)
 	if err != nil {
-		return Todo{}, err
+		return Todo{}, fmt.Errorf("update todo: %w", err)
 	}
 	return s.getTodo(t.ID)
 }
@@ -142,7 +152,7 @@ func (s *Store) UpdateTodo(t Todo) (Todo, error) {
 func (s *Store) DeleteTodo(id int64) error {
 	res, err := s.db.Exec(`DELETE FROM todos WHERE id = ?`, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("delete todo: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {

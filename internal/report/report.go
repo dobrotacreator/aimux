@@ -3,8 +3,10 @@ package report
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -69,7 +71,7 @@ func WriteStatus(dir, sessionName string, e Event) error {
 		return err
 	}
 
-	tmpPath := filePath + ".tmp"
+	tmpPath := filePath + ".tmp." + strconv.Itoa(rand.Int())
 	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
 		return err
 	}

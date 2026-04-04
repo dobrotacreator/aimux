@@ -39,7 +39,7 @@ func (s *Store) ListProjects() ([]Project, error) {
 		`SELECT id, name, type, container_id, work_dir, status_dir, created_at, updated_at FROM projects ORDER BY name`,
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list projects: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -47,7 +47,7 @@ func (s *Store) ListProjects() ([]Project, error) {
 	for rows.Next() {
 		var p Project
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.ContainerID, &p.WorkDir, &p.StatusDir, &p.CreatedAt, &p.UpdatedAt); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("list projects: %w", err)
 		}
 		projects = append(projects, p)
 	}
@@ -63,13 +63,16 @@ func (s *Store) GetProject(name string) (Project, error) {
 	if err == sql.ErrNoRows {
 		return Project{}, fmt.Errorf("project %q not found", name)
 	}
-	return p, err
+	if err != nil {
+		return Project{}, fmt.Errorf("get project: %w", err)
+	}
+	return p, nil
 }
 
 func (s *Store) RemoveProject(name string) error {
 	res, err := s.db.Exec(`DELETE FROM projects WHERE name = ?`, name)
 	if err != nil {
-		return err
+		return fmt.Errorf("remove project: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
