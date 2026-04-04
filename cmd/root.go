@@ -2,7 +2,7 @@
 package cmd
 
 import (
-	"fmt"
+	"aimux/internal/tui"
 
 	"github.com/spf13/cobra"
 )
@@ -11,8 +11,13 @@ var rootCmd = &cobra.Command{
 	Use:   "aimux",
 	Short: "AI Session Multiplexer — monitor Claude Code sessions",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Println("aimux TUI — coming soon")
-		return nil
+		store, err := openStore()
+		if err != nil {
+			return err
+		}
+		defer store.Close()
+
+		return tui.Run(store)
 	},
 }
 
