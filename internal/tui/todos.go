@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 type todosMsg []db.Todo
@@ -22,7 +23,21 @@ const (
 	todoAddingTags
 	todoEditing
 	todoSearching
+	todoFiltering
 )
+
+type filterItem struct {
+	label string
+	kind  string // "clear", "status", "tag"
+	key   string
+}
+
+type filterBarState struct {
+	items    []filterItem
+	cursor   int
+	statuses map[string]bool
+	tags     map[string]bool
+}
 
 type todosModel struct {
 	store       *db.Store
@@ -35,6 +50,7 @@ type todosModel struct {
 	editID      int64 // ID of todo being edited
 	pendingText string
 	filter      db.TodoFilter
+	filterBar   filterBarState
 	loading     bool
 }
 
@@ -60,6 +76,34 @@ func (m todosModel) loadTodos() tea.Msg {
 	return todosMsg(todos)
 }
 
+func (m *todosModel) initFilterBar() {
+	allTags, _ := m.store.ListTags()
+
+	items := []filterItem{{label: "x clear", kind: "clear"}}
+	for _, s := range []string{"todo", "in_progress", "done"} {
+		items = append(items, filterItem{label: s, kind: "status", key: s})
+	}
+	for _, t := range allTags {
+		items = append(items, filterItem{label: t, kind: "tag", key: t})
+	}
+
+	statuses := make(map[string]bool)
+	for _, s := range m.filter.Statuses {
+		statuses[s] = true
+	}
+	tags := make(map[string]bool)
+	for _, t := range m.filter.Tags {
+		tags[t] = true
+	}
+
+	m.filterBar = filterBarState{
+		items:    items,
+		cursor:   0,
+		statuses: statuses,
+		tags:     tags,
+	}
+}
+
 func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case todosMsg:
@@ -71,6 +115,9 @@ func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if m.mode == todoFiltering {
+			return m.handleFilterBar(msg)
+		}
 		// If in input mode, handle text input
 		if m.mode != todoNormal {
 			return m.handleInputMode(msg)
@@ -110,7 +157,17 @@ func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 			m.input.Focus()
 			return m, textinput.Blink
 		case key.Matches(msg, keys.Filter):
-			return m.cycleFilter()
+			m.mode = todoFiltering
+			m.initFilterBar()
+			return m, nil
+		case key.Matches(msg, keys.Esc):
+			if m.hasActiveFilters() {
+				m.filter.Statuses = nil
+				m.filter.Tags = nil
+				m.filter.Search = nil
+				m.cursor = 0
+				return m, m.loadTodos
+			}
 		}
 	}
 	return m, nil
@@ -204,6 +261,56 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 	return m, cmd
 }
 
+func (m todosModel) handleFilterBar(msg tea.KeyMsg) (todosModel, tea.Cmd) {
+	switch {
+	case key.Matches(msg, keys.Esc):
+		m.mode = todoNormal
+		return m, nil
+
+	case key.Matches(msg, keys.Enter):
+		m.filter.Statuses = nil
+		m.filter.Tags = nil
+		for s, active := range m.filterBar.statuses {
+			if active {
+				m.filter.Statuses = append(m.filter.Statuses, s)
+			}
+		}
+		for t, active := range m.filterBar.tags {
+			if active {
+				m.filter.Tags = append(m.filter.Tags, t)
+			}
+		}
+		m.mode = todoNormal
+		m.cursor = 0
+		return m, m.loadTodos
+
+	case key.Matches(msg, keys.TabNext):
+		if m.filterBar.cursor < len(m.filterBar.items)-1 {
+			m.filterBar.cursor++
+		}
+
+	case key.Matches(msg, keys.TabPrev):
+		if m.filterBar.cursor > 0 {
+			m.filterBar.cursor--
+		}
+
+	case key.Matches(msg, keys.Space):
+		if m.filterBar.cursor < len(m.filterBar.items) {
+			item := m.filterBar.items[m.filterBar.cursor]
+			switch item.kind {
+			case "clear":
+				m.filterBar.statuses = make(map[string]bool)
+				m.filterBar.tags = make(map[string]bool)
+			case "status":
+				m.filterBar.statuses[item.key] = !m.filterBar.statuses[item.key]
+			case "tag":
+				m.filterBar.tags[item.key] = !m.filterBar.tags[item.key]
+			}
+		}
+	}
+	return m, nil
+}
+
 func (m todosModel) toggleStatus() (todosModel, tea.Cmd) {
 	if m.cursor >= len(m.todos) {
 		return m, nil
@@ -224,33 +331,18 @@ func (m todosModel) deleteCurrent() (todosModel, tea.Cmd) {
 	return m, m.loadTodos
 }
 
-func (m todosModel) cycleFilter() (todosModel, tea.Cmd) {
-	// Cycle: all -> todo -> in_progress -> done -> all
-	if len(m.filter.Statuses) == 0 {
-		m.filter.Statuses = []string{"todo"}
-	} else {
-		switch m.filter.Statuses[0] {
-		case "todo":
-			m.filter.Statuses = []string{"in_progress"}
-		case "in_progress":
-			m.filter.Statuses = []string{"done"}
-		default:
-			m.filter.Statuses = nil
-		}
-	}
-	m.cursor = 0
-	return m, m.loadTodos
-}
-
 func (m todosModel) StatusHint() string {
+	if m.mode == todoFiltering {
+		return "←/→ select | Space toggle | Enter apply | Esc cancel"
+	}
 	if m.hasActiveFilters() {
-		return "↑↓ navigate | Esc clear filters | f filter | ? help"
+		return "↑↓ navigate | Esc clear filters | f filter | / search | ? help"
 	}
 	return "↑↓ navigate | a add | e edit | d delete | f filter | / search | ? help"
 }
 
 func (m todosModel) hasActiveFilters() bool {
-	return len(m.filter.Statuses) > 0 || m.filter.Search != nil
+	return len(m.filter.Statuses) > 0 || m.filter.Search != nil || len(m.filter.Tags) > 0
 }
 
 func (m todosModel) View() string {
@@ -265,12 +357,52 @@ func (m todosModel) View() string {
 	if len(m.filter.Statuses) > 0 {
 		filterText = strings.Join(m.filter.Statuses, ", ")
 	}
+	if len(m.filter.Tags) > 0 {
+		filterText += " | tags: " + strings.Join(m.filter.Tags, ", ")
+	}
 	if m.filter.Search != nil {
 		filterText += fmt.Sprintf(" | search: %q", *m.filter.Search)
 	}
 	fmt.Fprintf(&b, "  Filter: %s\n", helpStyle.Render(filterText))
 	b.WriteString(strings.Repeat("─", m.width))
 	b.WriteString("\n")
+
+	if m.mode == todoFiltering {
+		b.WriteString("  ")
+		for i, item := range m.filterBar.items {
+			active := false
+			switch item.kind {
+			case "status":
+				active = m.filterBar.statuses[item.key]
+			case "tag":
+				active = m.filterBar.tags[item.key]
+			}
+
+			prefix := " "
+			if active {
+				prefix = "*"
+			}
+			if item.kind == "clear" {
+				prefix = "x"
+			}
+
+			label := fmt.Sprintf("[%s %s]", prefix, item.label)
+
+			if i == m.filterBar.cursor {
+				label = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("205")).Render(label)
+			}
+
+			b.WriteString(label + " ")
+
+			// Add "Tags:" separator before first tag item
+			if item.kind == "status" && i+1 < len(m.filterBar.items) && m.filterBar.items[i+1].kind == "tag" {
+				b.WriteString(" Tags: ")
+			}
+		}
+		b.WriteString("\n")
+		b.WriteString(helpStyle.Render("  ←/→ select | Space toggle | Enter apply | Esc cancel"))
+		b.WriteString("\n\n")
+	}
 
 	if m.mode != todoNormal {
 		b.WriteString("  " + m.input.View() + "\n\n")
