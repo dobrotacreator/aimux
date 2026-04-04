@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"aimux/internal/report"
 	"aimux/internal/tmux"
@@ -24,6 +25,9 @@ var reportCmd = &cobra.Command{
 		}
 		toolName, _ := cmd.Flags().GetString("tool")
 		statusDir, _ := cmd.Flags().GetString("status-dir")
+		if !filepath.IsAbs(statusDir) {
+			return fmt.Errorf("--status-dir must be an absolute path, got %q", statusDir)
+		}
 
 		// Determine session name: env var first, then tmux session name
 		sessionName := os.Getenv("CLAUDE_SESSION_ID")

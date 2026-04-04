@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"aimux/internal/db"
-	"aimux/internal/monitor"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,9 +23,6 @@ var tabNames = []string{"Sessions", "TODO"}
 
 // tickMsg triggers periodic polling.
 type tickMsg time.Time
-
-// sessionsMsg carries updated session data.
-type sessionsMsg []monitor.SessionStatus
 
 // errMsg carries a store or background error to display in the status bar.
 type errMsg struct{ err error }

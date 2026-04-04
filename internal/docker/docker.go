@@ -15,8 +15,22 @@ const (
 	longTimeout    = 5 * time.Minute
 )
 
+// validateContainerName checks for obviously invalid container names.
+func validateContainerName(name string) error {
+	if name == "" {
+		return fmt.Errorf("empty container name")
+	}
+	if strings.HasPrefix(name, "-") {
+		return fmt.Errorf("invalid container name %q: must not start with -", name)
+	}
+	return nil
+}
+
 // Exec runs a command inside a container with a default 10s timeout.
 func Exec(container string, args ...string) (string, error) {
+	if err := validateContainerName(container); err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 	return ExecContext(ctx, container, args...)
@@ -24,6 +38,9 @@ func Exec(container string, args ...string) (string, error) {
 
 // ExecLong runs a command with a 5-minute timeout (for setup operations like apt-get).
 func ExecLong(container string, args ...string) (string, error) {
+	if err := validateContainerName(container); err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), longTimeout)
 	defer cancel()
 	return ExecContext(ctx, container, args...)
@@ -31,7 +48,7 @@ func ExecLong(container string, args ...string) (string, error) {
 
 // ExecContext runs a command inside a container with a caller-provided context.
 func ExecContext(ctx context.Context, container string, args ...string) (string, error) {
-	cmdArgs := append([]string{"exec", container}, args...)
+	cmdArgs := append([]string{"exec", "--", container}, args...)
 	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -47,9 +64,12 @@ func ExecContext(ctx context.Context, container string, args ...string) (string,
 
 // ExecStdin runs a command inside a container, piping data to its stdin.
 func ExecStdin(container string, stdin []byte, args ...string) error {
+	if err := validateContainerName(container); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
-	cmdArgs := append([]string{"exec", "-i", container}, args...)
+	cmdArgs := append([]string{"exec", "-i", "--", container}, args...)
 	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	var stderr bytes.Buffer

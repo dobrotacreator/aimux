@@ -27,25 +27,29 @@ func newSessionsModel(store *db.Store) sessionsModel {
 	return sessionsModel{store: store}
 }
 
+type sessionsWithErrMsg struct {
+	sessions []monitor.SessionStatus
+	err      error
+}
+
 func (m sessionsModel) loadSessions() tea.Msg {
 	projects, err := m.store.ListProjects()
 	if err != nil {
 		return errMsg{err}
 	}
 	statuses, err := monitor.PollAll(projects)
-	if err != nil {
-		// Non-fatal — return partial results
-		return sessionsMsg(statuses)
-	}
-	return sessionsMsg(statuses)
+	return sessionsWithErrMsg{sessions: statuses, err: err}
 }
 
 func (m sessionsModel) Update(msg tea.Msg) (sessionsModel, tea.Cmd) {
 	switch msg := msg.(type) {
-	case sessionsMsg:
-		m.sessions = []monitor.SessionStatus(msg)
+	case sessionsWithErrMsg:
+		m.sessions = msg.sessions
 		if m.cursor >= len(m.sessions) {
 			m.cursor = max(0, len(m.sessions)-1)
+		}
+		if msg.err != nil {
+			return m, func() tea.Msg { return errMsg{msg.err} }
 		}
 		return m, nil
 
@@ -74,17 +78,19 @@ func (m sessionsModel) attachSelected() tea.Cmd {
 	s := m.sessions[m.cursor]
 	var args []string
 
-	// Find the project to determine docker vs local
-	projects, _ := m.store.ListProjects()
-	for _, p := range projects {
-		if p.Name == s.ProjectName {
-			if p.Type == "docker" && p.ContainerID != nil {
-				args = tmux.DockerAttachArgs(*p.ContainerID, s.SessionName)
-			} else {
-				args = tmux.AttachArgs(s.SessionName)
-			}
-			break
+	if s.ProjectType == "docker" {
+		projects, err := m.store.ListProjects()
+		if err != nil {
+			return func() tea.Msg { return errMsg{err} }
 		}
+		for _, p := range projects {
+			if p.Name == s.ProjectName && p.ContainerID != nil {
+				args = tmux.DockerAttachArgs(*p.ContainerID, s.SessionName)
+				break
+			}
+		}
+	} else {
+		args = tmux.AttachArgs(s.SessionName)
 	}
 
 	if len(args) == 0 {
@@ -138,9 +144,7 @@ func (m sessionsModel) View() string {
 		if lastAction == "" {
 			lastAction = "—"
 		}
-		if runeCount := len([]rune(lastAction)); runeCount > 30 {
-			lastAction = string([]rune(lastAction)[:27]) + "..."
-		}
+		lastAction = truncate(lastAction, 30)
 
 		projName := truncate(s.ProjectName, projW)
 		sessName := truncate(s.SessionName, sessW)

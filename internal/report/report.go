@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -37,6 +38,11 @@ type Event struct {
 // WriteStatus updates the status file for a session.
 // Reads existing file if present, merges new event, writes atomically.
 func WriteStatus(dir, sessionName string, e Event) error {
+	// Sanitize session name to prevent path traversal
+	if sessionName == "" || strings.ContainsAny(sessionName, "/\\") || strings.Contains(sessionName, "..") {
+		return fmt.Errorf("invalid session name %q", sessionName)
+	}
+
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create status dir: %w", err)
 	}

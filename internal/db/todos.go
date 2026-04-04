@@ -1,7 +1,9 @@
 package db
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -116,7 +118,10 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 
 	var current string
 	if err := tx.QueryRow(`SELECT status FROM todos WHERE id = ?`, id).Scan(&current); err != nil {
-		return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
+		}
+		return Todo{}, fmt.Errorf("cycle todo %d status: %w", id, err)
 	}
 
 	next := map[string]string{
@@ -139,12 +144,16 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 
 func (s *Store) UpdateTodo(t Todo) (Todo, error) {
 	tagsJSON, _ := json.Marshal(t.Tags)
-	_, err := s.db.Exec(
+	res, err := s.db.Exec(
 		`UPDATE todos SET text = ?, priority = ?, tags = ?, project_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
 		t.Text, t.Priority, string(tagsJSON), t.ProjectID, t.ID,
 	)
 	if err != nil {
 		return Todo{}, fmt.Errorf("update todo: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return Todo{}, fmt.Errorf("todo %d: %w", t.ID, ErrNotFound)
 	}
 	return s.getTodo(t.ID)
 }
@@ -181,7 +190,10 @@ func (s *Store) getTodo(id int64) (Todo, error) {
 		`SELECT id, text, status, priority, tags, project_id, created_at, updated_at FROM todos WHERE id = ?`, id,
 	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
-		return Todo{}, err
+		if errors.Is(err, sql.ErrNoRows) {
+			return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
+		}
+		return Todo{}, fmt.Errorf("get todo %d: %w", id, err)
 	}
 	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
 	return t, nil

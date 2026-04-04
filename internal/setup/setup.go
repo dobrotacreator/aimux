@@ -147,7 +147,8 @@ func configureHooksInContainer(container string) error {
 	// Detect home directory inside container
 	homeDir, err := docker.Exec(container, "sh", "-c", "echo $HOME")
 	if err != nil {
-		homeDir = "/root" // fallback
+		fmt.Printf("\n  Warning: could not detect home directory, using /root\n")
+		homeDir = "/root"
 	}
 	homeDir = strings.TrimSpace(homeDir)
 
@@ -209,11 +210,19 @@ func mergeSettings(existing string, hooksJSON []byte) ([]byte, error) {
 
 	// Extract just the hooks map value
 	var hooks hooksConfig
-	_ = json.Unmarshal(hooksJSON, &hooks)
+	if err := json.Unmarshal(hooksJSON, &hooks); err != nil {
+		return nil, fmt.Errorf("marshal hooks config: %w", err)
+	}
 
-	hooksRaw, _ := json.Marshal(hooks.Hooks)
+	hooksRaw, err := json.Marshal(hooks.Hooks)
+	if err != nil {
+		return nil, fmt.Errorf("marshal hooks: %w", err)
+	}
 	settings["hooks"] = hooksRaw
 
-	merged, _ := json.MarshalIndent(settings, "", "  ")
+	merged, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal merged settings: %w", err)
+	}
 	return merged, nil
 }
