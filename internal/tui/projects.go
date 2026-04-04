@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 type projectsMsg []db.Project
@@ -36,23 +37,52 @@ const (
 	formFieldCount
 )
 
+type containerInfo struct {
+	name   string
+	status string
+}
+
+type containersMsg []containerInfo
+
 type projectsModel struct {
-	store       *db.Store
-	projects    []db.Project
-	cursor      int
-	width       int
-	height      int
-	mode        projectMode
-	confirmName string
-	form        [formFieldCount]textinput.Model
-	focusIndex  int
-	formErr     string
-	newProject  *db.Project
-	loading     bool
+	store           *db.Store
+	projects        []db.Project
+	cursor          int
+	width           int
+	height          int
+	mode            projectMode
+	confirmName     string
+	form            [formFieldCount]textinput.Model
+	focusIndex      int
+	formErr         string
+	newProject      *db.Project
+	loading         bool
+	containers      []containerInfo
+	containerCursor int
+	showContainerDD bool
 }
 
 func newProjectsModel(store *db.Store) projectsModel {
 	return projectsModel{store: store, loading: true}
+}
+
+func loadContainers() tea.Msg {
+	out, err := exec.Command("docker", "ps", "--format", "{{.Names}}\t{{.Status}}").Output()
+	if err != nil {
+		return containersMsg(nil)
+	}
+	var containers []containerInfo
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		parts := strings.SplitN(line, "\t", 2)
+		if len(parts) >= 1 && parts[0] != "" {
+			st := "running"
+			if len(parts) >= 2 {
+				st = parts[1]
+			}
+			containers = append(containers, containerInfo{name: parts[0], status: st})
+		}
+	}
+	return containersMsg(containers)
 }
 
 func (m *projectsModel) initForm() {
@@ -71,6 +101,8 @@ func (m *projectsModel) initForm() {
 	m.focusIndex = 0
 	m.form[formName].Focus()
 	m.formErr = ""
+	m.containerCursor = 0
+	m.showContainerDD = false
 }
 
 func (m projectsModel) isInputMode() bool {
@@ -85,6 +117,20 @@ func (m projectsModel) loadProjects() tea.Msg {
 	return projectsMsg(projects)
 }
 
+func (m projectsModel) filteredContainers() []containerInfo {
+	query := strings.ToLower(strings.TrimSpace(m.form[formContainer].Value()))
+	if query == "" {
+		return m.containers
+	}
+	var result []containerInfo
+	for _, c := range m.containers {
+		if strings.Contains(strings.ToLower(c.name), query) {
+			result = append(result, c)
+		}
+	}
+	return result
+}
+
 func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case projectsMsg:
@@ -93,6 +139,10 @@ func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 		if m.cursor >= len(m.projects) {
 			m.cursor = max(0, len(m.projects)-1)
 		}
+		return m, nil
+
+	case containersMsg:
+		m.containers = []containerInfo(msg)
 		return m, nil
 
 	case tea.KeyMsg:
@@ -118,7 +168,7 @@ func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 		case key.Matches(msg, keys.Add):
 			m.mode = projectAdding
 			m.initForm()
-			return m, textinput.Blink
+			return m, tea.Batch(textinput.Blink, loadContainers)
 		case key.Matches(msg, keys.Delete):
 			if m.cursor < len(m.projects) {
 				m.confirmName = m.projects[m.cursor].Name
@@ -155,55 +205,137 @@ func (m projectsModel) handleConfirm(msg tea.KeyMsg) (projectsModel, tea.Cmd) {
 }
 
 func (m projectsModel) handleForm(msg tea.KeyMsg) (projectsModel, tea.Cmd) {
-	switch msg.String() {
+	k := msg.String()
+
+	// Global form keys
+	switch k {
 	case "esc":
+		if m.showContainerDD {
+			m.showContainerDD = false
+			return m, nil
+		}
 		m.mode = projectNormal
 		m.formErr = ""
 		return m, nil
+	}
 
-	case "tab", "shift+tab":
-		// Toggle type value when leaving the Type field
-		if m.focusIndex == formType {
+	// Type field: toggle behavior (no text editing)
+	if m.focusIndex == formType {
+		switch k {
+		case " ", "left", "right":
 			if m.form[formType].Value() == "docker" {
 				m.form[formType].SetValue("local")
+				m.form[formContainer].SetValue("")
+				m.form[formWorkDir].SetValue("~/")
 			} else {
 				m.form[formType].SetValue("docker")
+				m.form[formWorkDir].SetValue("/workspace")
 			}
+			return m, nil
+		case "tab":
+			return m.advanceFocus(true)
+		case "shift+tab":
+			return m.advanceFocus(false)
+		case "enter":
+			return m.submitForm()
 		}
+		return m, nil
+	}
 
-		// Advance focus
-		if msg.String() == "tab" {
-			m.focusIndex = (m.focusIndex + 1) % formFieldCount
-		} else {
-			m.focusIndex = (m.focusIndex - 1 + formFieldCount) % formFieldCount
-		}
-
-		// Skip Container when type is local
-		if m.focusIndex == formContainer && m.form[formType].Value() == "local" {
-			if msg.String() == "tab" {
-				m.focusIndex = formWorkDir
-			} else {
-				m.focusIndex = formType
+	// Container field: dropdown behavior
+	if m.focusIndex == formContainer && m.showContainerDD {
+		filtered := m.filteredContainers()
+		switch k {
+		case "up":
+			if m.containerCursor > 0 {
+				m.containerCursor--
 			}
-		}
-
-		// Update focus state
-		for i := range m.form {
-			if i == m.focusIndex {
-				m.form[i].Focus()
-			} else {
-				m.form[i].Blur()
+			return m, nil
+		case "down":
+			if m.containerCursor < len(filtered)-1 {
+				m.containerCursor++
 			}
+			return m, nil
+		case "enter":
+			if m.containerCursor < len(filtered) {
+				m.form[formContainer].SetValue(filtered[m.containerCursor].name)
+			}
+			m.showContainerDD = false
+			return m, nil
+		case "tab":
+			m.showContainerDD = false
+			return m.advanceFocus(true)
+		case "shift+tab":
+			m.showContainerDD = false
+			return m.advanceFocus(false)
 		}
-		return m, textinput.Blink
+	}
 
+	// Standard field keys
+	switch k {
+	case "tab":
+		if m.focusIndex == formContainer {
+			m.showContainerDD = false
+		}
+		return m.advanceFocus(true)
+	case "shift+tab":
+		if m.focusIndex == formContainer {
+			m.showContainerDD = false
+		}
+		return m.advanceFocus(false)
 	case "enter":
+		if m.focusIndex == formContainer {
+			m.showContainerDD = false
+		}
 		return m.submitForm()
 	}
 
+	// Text input handling
 	var cmd tea.Cmd
 	m.form[m.focusIndex], cmd = m.form[m.focusIndex].Update(msg)
+
+	// Show dropdown as user types in container field
+	if m.focusIndex == formContainer {
+		m.showContainerDD = true
+		m.containerCursor = 0
+	}
+
 	return m, cmd
+}
+
+func (m projectsModel) advanceFocus(forward bool) (projectsModel, tea.Cmd) {
+	if forward {
+		m.focusIndex = (m.focusIndex + 1) % formFieldCount
+	} else {
+		m.focusIndex = (m.focusIndex - 1 + formFieldCount) % formFieldCount
+	}
+
+	// Skip Container when type is local
+	if m.focusIndex == formContainer && m.form[formType].Value() == "local" {
+		if forward {
+			m.focusIndex = formWorkDir
+		} else {
+			m.focusIndex = formType
+		}
+	}
+
+	// Show dropdown when entering container field
+	if m.focusIndex == formContainer {
+		m.showContainerDD = true
+		m.containerCursor = 0
+	} else {
+		m.showContainerDD = false
+	}
+
+	// Update focus state
+	for i := range m.form {
+		if i == m.focusIndex {
+			m.form[i].Focus()
+		} else {
+			m.form[i].Blur()
+		}
+	}
+	return m, textinput.Blink
 }
 
 func (m projectsModel) submitForm() (projectsModel, tea.Cmd) {
@@ -327,17 +459,81 @@ func (m projectsModel) startSession() (projectsModel, tea.Cmd) {
 }
 
 func (m projectsModel) StatusHint() string {
-	return "↑↓ navigate | a add | n new session | d delete | s setup | ? help"
+	switch m.mode {
+	case projectAdding:
+		return fmt.Sprintf("tab next field \u00b7 \u23ce save \u00b7 esc cancel    field %d/5", m.focusIndex+1)
+	case projectConfirming:
+		return "y confirm \u00b7 n/esc cancel"
+	case projectSetupPrompt:
+		return "y run setup \u00b7 n skip"
+	default:
+		return "\u2191\u2193 navigate \u00b7 a add \u00b7 n new session \u00b7 d delete \u00b7 s setup"
+	}
 }
 
 func (m projectsModel) View() string {
 	if m.loading && len(m.projects) == 0 {
-		return "\n  Loading projects...\n"
+		return textMutedStyle.Render("\n  Loading...\n")
 	}
 
 	var b strings.Builder
 
-	// Calculate column widths proportionally
+	// Form card (replaces normal view)
+	if m.mode == projectAdding {
+		b.WriteString(m.viewFormCard())
+		b.WriteString("\n")
+
+		// Dimmed list behind
+		if len(m.projects) > 0 {
+			b.WriteString(m.viewDimmedList())
+		}
+		return b.String()
+	}
+
+	// Delete confirmation card
+	if m.mode == projectConfirming {
+		b.WriteString(m.viewConfirmCard())
+		b.WriteString("\n")
+
+		// Dimmed list behind
+		if len(m.projects) > 0 {
+			b.WriteString(m.viewDimmedList())
+		}
+		return b.String()
+	}
+
+	// Setup prompt card
+	if m.mode == projectSetupPrompt && m.newProject != nil {
+		b.WriteString(m.viewSetupCard())
+		b.WriteString("\n")
+
+		// Dimmed list behind
+		if len(m.projects) > 0 {
+			b.WriteString(m.viewDimmedList())
+		}
+		return b.String()
+	}
+
+	// Empty state
+	if len(m.projects) == 0 {
+		icon := textDimStyle.Render("\u25cb")
+		title := textPrimaryStyle.Render("No projects")
+		hint := textMutedStyle.Render("Press " + primaryStyle.Render("a") + textMutedStyle.Render(" to add one"))
+
+		content := fmt.Sprintf("\n\n%s\n\n%s\n\n%s\n", icon, title, hint)
+		b.WriteString(lipgloss.NewStyle().Width(m.width).Align(lipgloss.Center).Render(content))
+		return b.String()
+	}
+
+	// Normal list view
+	b.WriteString(m.viewProjectList(false))
+	return b.String()
+}
+
+func (m projectsModel) viewProjectList(dimmed bool) string {
+	var b strings.Builder
+
+	// Column widths
 	nameW := max(8, m.width*20/100)
 	typeW := max(6, m.width*8/100)
 	contW := max(12, m.width*18/100)
@@ -351,59 +547,10 @@ func (m projectsModel) View() string {
 		contW, "CONTAINER",
 		workW, "WORK DIR",
 		"STATUS DIR")
-	b.WriteString(textPrimaryStyle.Bold(true).Render(header))
+	b.WriteString(headerStyle.Render(header))
 	b.WriteString("\n")
-	b.WriteString(strings.Repeat("─", m.width))
-	b.WriteString("\n")
-
-	// Confirmation prompt
-	if m.mode == projectConfirming {
-		prompt := fmt.Sprintf("  Delete project %q? [y/N] ", m.confirmName)
-		b.WriteString(errorStyle.Render(prompt))
-		b.WriteString("\n\n")
-	}
-
-	// Add form
-	if m.mode == projectAdding {
-		b.WriteString("\n  Add Project\n")
-		b.WriteString("  " + strings.Repeat("─", max(1, m.width-4)) + "\n")
-		labels := []string{"Name:", "Type:", "Container:", "Work Dir:", "Status Dir:"}
-		for i, label := range labels {
-			if i == formContainer && m.form[formType].Value() == "local" {
-				continue
-			}
-			prefix := "  "
-			if i == m.focusIndex {
-				prefix = "> "
-			}
-			fmt.Fprintf(&b, "  %s%-12s %s\n", prefix, label, m.form[i].View())
-		}
-		if m.formErr != "" {
-			fmt.Fprintf(&b, "\n  %s\n", errorStyle.Render(m.formErr))
-		}
-		b.WriteString("\n  Tab: next field | Enter: save | Esc: cancel\n")
-		return b.String()
-	}
-
-	// Setup prompt after creation
-	if m.mode == projectSetupPrompt && m.newProject != nil {
-		ctr := ""
-		if m.newProject.ContainerID != nil {
-			ctr = *m.newProject.ContainerID
-		}
-		fmt.Fprintf(&b, "\n  Project %q created. Run setup for container %q? (y/n)\n", m.newProject.Name, ctr)
-		return b.String()
-	}
-
-	if len(m.projects) == 0 {
-		b.WriteString("\n  No projects. Press 'a' to add one.\n")
-		return b.String()
-	}
 
 	visible := m.height - 4
-	if m.mode == projectConfirming {
-		visible -= 3
-	}
 	if visible < 1 {
 		visible = 1
 	}
@@ -416,20 +563,33 @@ func (m projectsModel) View() string {
 	for i := start; i < len(m.projects) && i < start+visible; i++ {
 		p := m.projects[i]
 
-		containerID := "—"
+		containerID := "\u2014"
 		if p.ContainerID != nil {
 			containerID = *p.ContainerID
 		}
 
-		line := fmt.Sprintf("  %-*s %-*s %-*s %-*s %-*s",
+		// Colored type
+		var typeStr string
+		switch p.Type {
+		case "docker":
+			typeStr = infoStyle.Render(truncate(p.Type, typeW))
+		case "local":
+			typeStr = successStyle.Render(truncate(p.Type, typeW))
+		default:
+			typeStr = truncate(p.Type, typeW)
+		}
+
+		line := fmt.Sprintf("  %-*s %s %-*s %-*s %-*s",
 			nameW, truncate(p.Name, nameW),
-			typeW, truncate(p.Type, typeW),
+			fmt.Sprintf("%-*s", typeW, typeStr),
 			contW, truncate(containerID, contW),
 			workW, truncate(p.WorkDir, workW),
 			statW, truncate(p.StatusDir, statW),
 		)
 
-		if i == m.cursor {
+		if dimmed {
+			line = textDimStyle.Render(line)
+		} else if i == m.cursor {
 			line = selectedRowStyle.Width(m.width).Render(line)
 		}
 
@@ -438,4 +598,213 @@ func (m projectsModel) View() string {
 	}
 
 	return b.String()
+}
+
+func (m projectsModel) viewDimmedList() string {
+	return m.viewProjectList(true)
+}
+
+func (m projectsModel) viewFormCard() string {
+	cardW := min(m.width-4, 60)
+	if cardW < 36 {
+		cardW = 36
+	}
+
+	var content strings.Builder
+
+	// Title
+	content.WriteString(primaryStyle.Bold(true).Render("NEW PROJECT"))
+	content.WriteString("\n\n")
+
+	labels := []string{"Name:", "Type:", "Container:", "Work Dir:", "Status Dir:"}
+	labelW := 12
+
+	for i, label := range labels {
+		// Skip container for local
+		if i == formContainer && m.form[formType].Value() == "local" {
+			continue
+		}
+
+		active := i == m.focusIndex
+
+		// Prefix
+		var prefix string
+		if active {
+			prefix = primaryStyle.Render("\u25b8 ")
+		} else {
+			prefix = "  "
+		}
+
+		// Label
+		var styledLabel string
+		if active {
+			styledLabel = textPrimaryStyle.Render(fmt.Sprintf("%-*s", labelW, label))
+		} else {
+			styledLabel = textDimStyle.Render(fmt.Sprintf("%-*s", labelW, label))
+		}
+
+		// Field content
+		var fieldContent string
+		if i == formType {
+			// Toggle display
+			fieldContent = m.renderTypeToggle()
+		} else {
+			fieldContent = m.form[i].View()
+			// Show default hint for workDir and statusDir
+			if i == formWorkDir && m.form[i].Value() == "/workspace" && !active {
+				fieldContent += textDimStyle.Render(" (default)")
+			}
+			if i == formStatusDir && m.form[i].Value() == status.DefaultStatusDir && !active {
+				fieldContent += textDimStyle.Render(" (default)")
+			}
+		}
+
+		content.WriteString(prefix + styledLabel + fieldContent)
+		content.WriteString("\n")
+
+		// Dropdown below container field
+		if i == formContainer && m.showContainerDD && active {
+			content.WriteString(m.renderContainerDropdown(cardW - 4))
+		}
+	}
+
+	if m.formErr != "" {
+		content.WriteString("\n")
+		content.WriteString(errorStyle.Render(m.formErr))
+	}
+
+	borderColor := colorBorder
+	if m.formErr != "" {
+		borderColor = colorError
+	}
+
+	card := lipgloss.NewStyle().
+		Background(colorBgDetail).
+		BorderStyle(lipgloss.RoundedBorder()).
+		BorderForeground(borderColor).
+		Padding(1, 2).
+		Width(cardW).
+		Render(content.String())
+
+	return lipgloss.NewStyle().Width(m.width).Align(lipgloss.Center).Render(card)
+}
+
+func (m projectsModel) renderTypeToggle() string {
+	isDocker := m.form[formType].Value() == "docker"
+	active := m.focusIndex == formType
+
+	var dockerLabel, localLabel string
+	if isDocker {
+		dockerLabel = primaryStyle.Bold(true).Render("docker")
+		localLabel = textDimStyle.Render("local")
+	} else {
+		dockerLabel = textDimStyle.Render("docker")
+		localLabel = primaryStyle.Bold(true).Render("local")
+	}
+
+	sep := textDimStyle.Render(" | ")
+	result := dockerLabel + sep + localLabel
+
+	if active {
+		result += textMutedStyle.Render("  \u2190\u2192/space")
+	}
+
+	return result
+}
+
+func (m projectsModel) renderContainerDropdown(maxW int) string {
+	filtered := m.filteredContainers()
+	if len(filtered) == 0 {
+		return textDimStyle.Render("    (no containers found)\n")
+	}
+
+	var b strings.Builder
+	visible := min(len(filtered), 5) // show max 5 items
+	for i := 0; i < visible; i++ {
+		c := filtered[i]
+		nameStr := truncate(c.name, maxW-20)
+
+		var line string
+		if i == m.containerCursor {
+			line = primaryStyle.Render("  \u25b8 " + nameStr)
+			line += textMutedStyle.Render("  " + truncate(c.status, 14))
+		} else {
+			line = textMutedStyle.Render("    " + nameStr)
+			line += textDimStyle.Render("  " + truncate(c.status, 14))
+		}
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	if len(filtered) > visible {
+		b.WriteString(textDimStyle.Render(fmt.Sprintf("    ... +%d more", len(filtered)-visible)))
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func (m projectsModel) viewConfirmCard() string {
+	cardW := min(m.width-4, 50)
+	if cardW < 30 {
+		cardW = 30
+	}
+
+	var content strings.Builder
+
+	content.WriteString(errorStyle.Bold(true).Render("DELETE PROJECT"))
+	content.WriteString("\n\n")
+	content.WriteString(textPrimaryStyle.Render(fmt.Sprintf("Delete project %q?", m.confirmName)))
+	content.WriteString("\n\n")
+	content.WriteString(textMutedStyle.Render("This will remove the project from the database."))
+	content.WriteString("\n")
+	content.WriteString(textMutedStyle.Render("Sessions and containers are not affected."))
+	content.WriteString("\n\n")
+	content.WriteString(errorStyle.Render("y") + textMutedStyle.Render(" confirm  ") +
+		textPrimaryStyle.Render("n") + textMutedStyle.Render(" cancel"))
+
+	card := lipgloss.NewStyle().
+		Background(colorBgDetail).
+		BorderStyle(lipgloss.RoundedBorder()).
+		BorderForeground(colorError).
+		Padding(1, 2).
+		Width(cardW).
+		Render(content.String())
+
+	return lipgloss.NewStyle().Width(m.width).Align(lipgloss.Center).Render(card)
+}
+
+func (m projectsModel) viewSetupCard() string {
+	cardW := min(m.width-4, 55)
+	if cardW < 30 {
+		cardW = 30
+	}
+
+	ctr := ""
+	if m.newProject != nil && m.newProject.ContainerID != nil {
+		ctr = *m.newProject.ContainerID
+	}
+
+	var content strings.Builder
+
+	content.WriteString(successStyle.Bold(true).Render("\u2713 PROJECT CREATED"))
+	content.WriteString("\n\n")
+	if m.newProject != nil {
+		content.WriteString(textPrimaryStyle.Render(fmt.Sprintf("Project %q added.", m.newProject.Name)))
+		content.WriteString("\n\n")
+	}
+	content.WriteString(textMutedStyle.Render(fmt.Sprintf("Run setup for container %q?", ctr)))
+	content.WriteString("\n")
+	content.WriteString(textMutedStyle.Render("This installs Claude Code hooks inside the container."))
+	content.WriteString("\n\n")
+	content.WriteString(successStyle.Render("y") + textMutedStyle.Render(" run setup  ") +
+		textPrimaryStyle.Render("n") + textMutedStyle.Render(" skip"))
+
+	card := lipgloss.NewStyle().
+		Background(colorBgDetail).
+		BorderStyle(lipgloss.RoundedBorder()).
+		BorderForeground(colorSuccess).
+		Padding(1, 2).
+		Width(cardW).
+		Render(content.String())
+
+	return lipgloss.NewStyle().Width(m.width).Align(lipgloss.Center).Render(card)
 }
