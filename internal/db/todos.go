@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -23,9 +24,10 @@ type Todo struct {
 
 type TodoFilter struct {
 	ProjectID *int64
-	Status    *string
+	Statuses  []string // empty = all, non-empty = only these statuses
 	Priority  *string
 	Search    *string
+	Tags      []string // empty = all, non-empty = must have ALL these tags
 }
 
 func (s *Store) CreateTodo(t Todo) (Todo, error) {
@@ -64,9 +66,13 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 		conditions = append(conditions, "t.project_id = ?")
 		args = append(args, *f.ProjectID)
 	}
-	if f.Status != nil {
-		conditions = append(conditions, "t.status = ?")
-		args = append(args, *f.Status)
+	if len(f.Statuses) > 0 {
+		placeholders := make([]string, len(f.Statuses))
+		for i, s := range f.Statuses {
+			placeholders[i] = "?"
+			args = append(args, s)
+		}
+		conditions = append(conditions, "t.status IN ("+strings.Join(placeholders, ",")+")")
 	}
 	if f.Priority != nil {
 		conditions = append(conditions, "t.priority = ?")
@@ -76,6 +82,13 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 		conditions = append(conditions, `t.text LIKE ? ESCAPE '\'`)
 		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(*f.Search)
 		args = append(args, "%"+escaped+"%")
+	}
+	if len(f.Tags) > 0 {
+		for _, tag := range f.Tags {
+			conditions = append(conditions, `t.tags LIKE ? ESCAPE '\'`)
+			escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(tag)
+			args = append(args, `%"`+escaped+`"%`)
+		}
 	}
 
 	if len(conditions) > 0 {
@@ -202,6 +215,37 @@ func (s *Store) MarkTodoDone(id int64) (Todo, error) {
 		return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
 	}
 	return s.getTodo(id)
+}
+
+// ListTags returns all unique tags across all todos, sorted alphabetically.
+func (s *Store) ListTags() ([]string, error) {
+	rows, err := s.db.Query(`SELECT tags FROM todos WHERE tags != '[]'`)
+	if err != nil {
+		return nil, fmt.Errorf("list tags: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	seen := make(map[string]bool)
+	for rows.Next() {
+		var tagsJSON string
+		if err := rows.Scan(&tagsJSON); err != nil {
+			continue
+		}
+		var tags []string
+		if err := json.Unmarshal([]byte(tagsJSON), &tags); err != nil {
+			continue
+		}
+		for _, t := range tags {
+			seen[t] = true
+		}
+	}
+
+	result := make([]string, 0, len(seen))
+	for t := range seen {
+		result = append(result, t)
+	}
+	sort.Strings(result)
+	return result, rows.Err()
 }
 
 func (s *Store) getTodo(id int64) (Todo, error) {

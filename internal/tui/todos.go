@@ -200,19 +200,16 @@ func (m todosModel) deleteCurrent() (todosModel, tea.Cmd) {
 
 func (m todosModel) cycleFilter() (todosModel, tea.Cmd) {
 	// Cycle: all -> todo -> in_progress -> done -> all
-	if m.filter.Status == nil {
-		s := "todo"
-		m.filter.Status = &s
+	if len(m.filter.Statuses) == 0 {
+		m.filter.Statuses = []string{"todo"}
 	} else {
-		switch *m.filter.Status {
+		switch m.filter.Statuses[0] {
 		case "todo":
-			s := "in_progress"
-			m.filter.Status = &s
+			m.filter.Statuses = []string{"in_progress"}
 		case "in_progress":
-			s := "done"
-			m.filter.Status = &s
+			m.filter.Statuses = []string{"done"}
 		default:
-			m.filter.Status = nil
+			m.filter.Statuses = nil
 		}
 	}
 	m.cursor = 0
@@ -227,7 +224,7 @@ func (m todosModel) StatusHint() string {
 }
 
 func (m todosModel) hasActiveFilters() bool {
-	return m.filter.Status != nil || m.filter.Search != nil
+	return len(m.filter.Statuses) > 0 || m.filter.Search != nil
 }
 
 func (m todosModel) View() string {
@@ -239,8 +236,8 @@ func (m todosModel) View() string {
 
 	// Filter indicator
 	filterText := "all"
-	if m.filter.Status != nil {
-		filterText = *m.filter.Status
+	if len(m.filter.Statuses) > 0 {
+		filterText = strings.Join(m.filter.Statuses, ", ")
 	}
 	if m.filter.Search != nil {
 		filterText += fmt.Sprintf(" | search: %q", *m.filter.Search)

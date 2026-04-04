@@ -76,7 +76,7 @@ var todoListCmd = &cobra.Command{
 		if status != "" {
 			switch status {
 			case "todo", "in_progress", "done":
-				filter.Status = &status
+				filter.Statuses = []string{status}
 			default:
 				return fmt.Errorf("invalid status %q: must be todo, in_progress, or done", status)
 			}

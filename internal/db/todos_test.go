@@ -98,13 +98,75 @@ func TestListTodosFilterByStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	status := "in_progress"
-	todos, err := store.ListTodos(TodoFilter{Status: &status})
+	todos, err := store.ListTodos(TodoFilter{Statuses: []string{"in_progress"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(todos) != 1 || todos[0].Text != "b" {
 		t.Fatalf("expected 1 in_progress todo, got %d", len(todos))
+	}
+}
+
+func TestListTags(t *testing.T) {
+	store := openTestDB(t)
+
+	if _, err := store.CreateTodo(Todo{Text: "a", Priority: "low", Tags: []string{"backend", "urgent"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "b", Priority: "low", Tags: []string{"frontend", "urgent"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "c", Priority: "low"}); err != nil {
+		t.Fatal(err)
+	}
+
+	tags, err := store.ListTags()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tags) != 3 {
+		t.Fatalf("expected 3 tags, got %d: %v", len(tags), tags)
+	}
+}
+
+func TestListTodosFilterByStatuses(t *testing.T) {
+	store := openTestDB(t)
+
+	if _, err := store.CreateTodo(Todo{Text: "a", Priority: "low", Status: "todo"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "b", Priority: "low", Status: "in_progress"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "c", Priority: "low", Status: "done"}); err != nil {
+		t.Fatal(err)
+	}
+
+	todos, err := store.ListTodos(TodoFilter{Statuses: []string{"todo", "in_progress"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 2 {
+		t.Fatalf("expected 2 todos, got %d", len(todos))
+	}
+}
+
+func TestListTodosFilterByTags(t *testing.T) {
+	store := openTestDB(t)
+
+	if _, err := store.CreateTodo(Todo{Text: "a", Priority: "low", Tags: []string{"backend", "urgent"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "b", Priority: "low", Tags: []string{"frontend"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	todos, err := store.ListTodos(TodoFilter{Tags: []string{"backend"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 1 || todos[0].Text != "a" {
+		t.Fatalf("expected 1 todo with tag 'backend', got %d", len(todos))
 	}
 }
 
