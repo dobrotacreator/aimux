@@ -165,12 +165,12 @@ func (a App) View() string {
 	var tabs []string
 	for i, name := range tabNames {
 		if tab(i) == a.activeTab {
-			tabs = append(tabs, activeTabStyle.Render(name))
+			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Foreground(colorPrimary).Padding(0, 2).Render(name))
 		} else {
-			tabs = append(tabs, inactiveTabStyle.Render(name))
+			tabs = append(tabs, lipgloss.NewStyle().Foreground(colorTextMuted).Padding(0, 2).Render(name))
 		}
 	}
-	tabBar := tabBarStyle.Width(a.width).Render(lipgloss.JoinHorizontal(lipgloss.Top, tabs...))
+	tabBar := lipgloss.NewStyle().BorderBottom(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(colorBorder).Width(a.width).Render(lipgloss.JoinHorizontal(lipgloss.Top, tabs...))
 	b.WriteString(tabBar)
 	b.WriteString("\n")
 
@@ -219,7 +219,7 @@ func (a App) View() string {
 	if a.lastErr != "" {
 		statusText = a.lastErr
 	}
-	statusBar := statusBarStyle.Width(a.width).Render(helpStyle.Render(statusText))
+	statusBar := lipgloss.NewStyle().Background(colorBgRaised).Foreground(colorTextSecondary).Padding(0, 1).Width(a.width).Render(textMutedStyle.Render(statusText))
 	b.WriteString("\n")
 	b.WriteString(statusBar)
 

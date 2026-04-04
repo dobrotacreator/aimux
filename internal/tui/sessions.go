@@ -13,7 +13,6 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type sessionsModel struct {
@@ -128,7 +127,7 @@ func (m sessionsModel) View() string {
 
 	// Header
 	header := fmt.Sprintf("  %-*s %-*s %-*s %s", projW, "PROJECT", sessW, "SESSION", stateW, "STATE", "LAST ACTION")
-	b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("252")).Render(header))
+	b.WriteString(textPrimaryStyle.Bold(true).Render(header))
 	b.WriteString("\n")
 	b.WriteString(strings.Repeat("─", m.width))
 	b.WriteString("\n")

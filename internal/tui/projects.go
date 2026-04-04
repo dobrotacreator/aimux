@@ -14,7 +14,6 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type projectsMsg []db.Project
@@ -352,7 +351,7 @@ func (m projectsModel) View() string {
 		contW, "CONTAINER",
 		workW, "WORK DIR",
 		"STATUS DIR")
-	b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("252")).Render(header))
+	b.WriteString(textPrimaryStyle.Bold(true).Render(header))
 	b.WriteString("\n")
 	b.WriteString(strings.Repeat("─", m.width))
 	b.WriteString("\n")
@@ -360,7 +359,7 @@ func (m projectsModel) View() string {
 	// Confirmation prompt
 	if m.mode == projectConfirming {
 		prompt := fmt.Sprintf("  Delete project %q? [y/N] ", m.confirmName)
-		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(prompt))
+		b.WriteString(errorStyle.Render(prompt))
 		b.WriteString("\n\n")
 	}
 
@@ -380,7 +379,7 @@ func (m projectsModel) View() string {
 			fmt.Fprintf(&b, "  %s%-12s %s\n", prefix, label, m.form[i].View())
 		}
 		if m.formErr != "" {
-			fmt.Fprintf(&b, "\n  %s\n", lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(m.formErr))
+			fmt.Fprintf(&b, "\n  %s\n", errorStyle.Render(m.formErr))
 		}
 		b.WriteString("\n  Tab: next field | Enter: save | Esc: cancel\n")
 		return b.String()

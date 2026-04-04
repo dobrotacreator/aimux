@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type todosMsg []db.Todo
@@ -404,7 +403,7 @@ func (m todosModel) View() string {
 	if m.filter.Search != nil {
 		filterText += fmt.Sprintf(" | search: %q", *m.filter.Search)
 	}
-	fmt.Fprintf(&b, "  Filter: %s\n", helpStyle.Render(filterText))
+	fmt.Fprintf(&b, "  Filter: %s\n", textMutedStyle.Render(filterText))
 	b.WriteString(strings.Repeat("─", m.width))
 	b.WriteString("\n")
 
@@ -430,7 +429,7 @@ func (m todosModel) View() string {
 			label := fmt.Sprintf("[%s %s]", prefix, item.label)
 
 			if i == m.filterBar.cursor {
-				label = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("205")).Render(label)
+				label = primaryStyle.Bold(true).Render(label)
 			}
 
 			b.WriteString(label + " ")
@@ -441,7 +440,7 @@ func (m todosModel) View() string {
 			}
 		}
 		b.WriteString("\n")
-		b.WriteString(helpStyle.Render("  ←/→ select | Space toggle | Enter apply | Esc cancel"))
+		b.WriteString(textMutedStyle.Render("  ←/→ select | Space toggle | Enter apply | Esc cancel"))
 		b.WriteString("\n\n")
 	}
 
@@ -502,18 +501,4 @@ func (m todosModel) View() string {
 	}
 
 	return b.String()
-}
-
-func truncate(s string, n int) string {
-	if n <= 0 {
-		return ""
-	}
-	runes := []rune(s)
-	if len(runes) <= n {
-		return s
-	}
-	if n <= 3 {
-		return string(runes[:n])
-	}
-	return string(runes[:n-3]) + "..."
 }
