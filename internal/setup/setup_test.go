@@ -7,11 +7,13 @@ import (
 
 func TestMergeSettingsEmpty(t *testing.T) {
 	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
-	result, err := mergeSettings("", hooks)
+	result, hadHooks, err := mergeSettings("", hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Should return hooks config as-is
+	if hadHooks {
+		t.Fatal("expected no existing hooks for empty input")
+	}
 	if len(result) == 0 {
 		t.Fatal("expected non-empty result")
 	}
@@ -20,12 +22,14 @@ func TestMergeSettingsEmpty(t *testing.T) {
 func TestMergeSettingsWithExisting(t *testing.T) {
 	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
 	existing := `{"permissions": {"allow": ["Read"]}, "other": "value"}`
-	result, err := mergeSettings(existing, hooks)
+	result, hadHooks, err := mergeSettings(existing, hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if hadHooks {
+		t.Fatal("expected no existing hooks when hooks key is absent")
+	}
 
-	// Parse result and verify both hooks and existing keys preserved
 	var parsed map[string]json.RawMessage
 	if err := json.Unmarshal(result, &parsed); err != nil {
 		t.Fatalf("parse result: %v", err)
@@ -43,7 +47,7 @@ func TestMergeSettingsWithExisting(t *testing.T) {
 
 func TestMergeSettingsCorruptJSON(t *testing.T) {
 	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
-	_, err := mergeSettings("{invalid json", hooks)
+	_, _, err := mergeSettings("{invalid json", hooks)
 	if err == nil {
 		t.Fatal("expected error on corrupt JSON")
 	}
@@ -51,11 +55,71 @@ func TestMergeSettingsCorruptJSON(t *testing.T) {
 
 func TestMergeSettingsWhitespaceOnly(t *testing.T) {
 	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
-	result, err := mergeSettings("   \n  ", hooks)
+	result, _, err := mergeSettings("   \n  ", hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(result) == 0 {
 		t.Fatal("expected non-empty result for whitespace-only input")
+	}
+}
+
+func TestMergeSettingsPreservesExistingHooks(t *testing.T) {
+	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
+	existing := `{"hooks": {"PostToolUse": [{"command": "my-custom-hook"}]}}`
+	result, hadHooks, err := mergeSettings(existing, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hadHooks {
+		t.Fatal("expected hadHooks=true when existing hooks present")
+	}
+
+	// Parse and verify custom hook is preserved alongside aimux hooks
+	var parsed map[string]json.RawMessage
+	if err := json.Unmarshal(result, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	var mergedHooks map[string][]hookEntry
+	if err := json.Unmarshal(parsed["hooks"], &mergedHooks); err != nil {
+		t.Fatal(err)
+	}
+
+	postToolUse := mergedHooks["PostToolUse"]
+	if len(postToolUse) != 2 {
+		t.Fatalf("expected 2 PostToolUse hooks (custom + aimux), got %d", len(postToolUse))
+	}
+	// First should be existing, second appended
+	if postToolUse[0].Command != "my-custom-hook" {
+		t.Fatalf("expected custom hook preserved, got %q", postToolUse[0].Command)
+	}
+}
+
+func TestMergeSettingsNoDuplicates(t *testing.T) {
+	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
+	// Run merge twice — should not duplicate aimux entries
+	result1, _, err := mergeSettings("", hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result2, _, err := mergeSettings(string(result1), hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var parsed map[string]json.RawMessage
+	if err := json.Unmarshal(result2, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	var mergedHooks map[string][]hookEntry
+	if err := json.Unmarshal(parsed["hooks"], &mergedHooks); err != nil {
+		t.Fatal(err)
+	}
+
+	// Each hook type should have exactly 1 entry (no duplicates)
+	for hookType, entries := range mergedHooks {
+		if len(entries) != 1 {
+			t.Fatalf("expected 1 entry for %s after double merge, got %d", hookType, len(entries))
+		}
 	}
 }

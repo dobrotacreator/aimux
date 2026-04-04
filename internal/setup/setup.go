@@ -153,9 +153,12 @@ func configureHooksInContainer(container, workDir string) error {
 
 	// Read existing project settings if any
 	existing, _ := docker.ReadFile(container, claudeDir+"/settings.json")
-	merged, err := mergeSettings(existing, hooksJSON)
+	merged, hadHooks, err := mergeSettings(existing, hooksJSON)
 	if err != nil {
 		return err
+	}
+	if hadHooks {
+		fmt.Print("\n  Note: existing hooks found — aimux entries appended (existing hooks preserved)\n  ")
 	}
 
 	// Write settings via stdin (safe — no shell escaping needed)
@@ -177,41 +180,75 @@ func configureHooksLocal(workDir string) error {
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
 	existing, _ := os.ReadFile(settingsPath)
-	merged, err := mergeSettings(string(existing), hooksJSON)
+	merged, hadHooks, err := mergeSettings(string(existing), hooksJSON)
 	if err != nil {
 		return err
+	}
+	if hadHooks {
+		fmt.Print("\n  Note: existing hooks found — aimux entries appended (existing hooks preserved)\n  ")
 	}
 
 	return os.WriteFile(settingsPath, merged, 0o644)
 }
 
-// mergeSettings merges hook configuration into existing settings JSON.
-// If no existing settings, returns just the hooks config.
-func mergeSettings(existing string, hooksJSON []byte) ([]byte, error) {
+// mergeSettings merges aimux hook entries into existing settings JSON.
+// Appends to existing hook arrays instead of replacing them.
+// Returns (merged JSON, had existing hooks, error).
+func mergeSettings(existing string, hooksJSON []byte) ([]byte, bool, error) {
+	var newHooks hooksConfig
+	if err := json.Unmarshal(hooksJSON, &newHooks); err != nil {
+		return nil, false, fmt.Errorf("parse hooks config: %w", err)
+	}
+
 	if strings.TrimSpace(existing) == "" {
-		return hooksJSON, nil
+		out, err := json.MarshalIndent(newHooks, "", "  ")
+		return out, false, err
 	}
 
 	var settings map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(existing), &settings); err != nil {
-		return nil, fmt.Errorf("existing settings.json is corrupt: %w", err)
+		return nil, false, fmt.Errorf("existing settings.json is corrupt: %w", err)
 	}
 
-	// Extract just the hooks map value
-	var hooks hooksConfig
-	if err := json.Unmarshal(hooksJSON, &hooks); err != nil {
-		return nil, fmt.Errorf("marshal hooks config: %w", err)
+	// Parse existing hooks (if any)
+	var existingHooks map[string][]hookEntry
+	hadHooks := false
+	if raw, ok := settings["hooks"]; ok {
+		if err := json.Unmarshal(raw, &existingHooks); err == nil && len(existingHooks) > 0 {
+			hadHooks = true
+		}
+	}
+	if existingHooks == nil {
+		existingHooks = make(map[string][]hookEntry)
 	}
 
-	hooksRaw, err := json.Marshal(hooks.Hooks)
+	// Append our hooks to each type, avoiding duplicates
+	for hookType, entries := range newHooks.Hooks {
+		for _, newEntry := range entries {
+			if !containsHook(existingHooks[hookType], newEntry.Command) {
+				existingHooks[hookType] = append(existingHooks[hookType], newEntry)
+			}
+		}
+	}
+
+	hooksRaw, err := json.Marshal(existingHooks)
 	if err != nil {
-		return nil, fmt.Errorf("marshal hooks: %w", err)
+		return nil, false, fmt.Errorf("marshal hooks: %w", err)
 	}
 	settings["hooks"] = hooksRaw
 
 	merged, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("marshal merged settings: %w", err)
+		return nil, false, fmt.Errorf("marshal merged settings: %w", err)
 	}
-	return merged, nil
+	return merged, hadHooks, nil
+}
+
+func containsHook(entries []hookEntry, command string) bool {
+	for _, e := range entries {
+		if e.Command == command {
+			return true
+		}
+	}
+	return false
 }
