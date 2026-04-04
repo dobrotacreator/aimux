@@ -36,6 +36,11 @@ var (
 	priorityHighStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("196")) // red
 	priorityMediumStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("214")) // yellow
 	priorityLowStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("82"))  // green
+
+	// Selected row
+	selectedRowStyle = lipgloss.NewStyle().
+				Background(lipgloss.Color("62")).
+				Bold(true)
 )
 
 func stateStyle(state string) lipgloss.Style {

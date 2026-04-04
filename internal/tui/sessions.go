@@ -153,7 +153,7 @@ func (m sessionsModel) View() string {
 			projW, projName, sessW, sessName, stateText, lastAction)
 
 		if i == m.cursor {
-			line = lipgloss.NewStyle().Background(lipgloss.Color("237")).Width(m.width).Render(line)
+			line = selectedRowStyle.Width(m.width).Render(line)
 		}
 
 		b.WriteString(line)

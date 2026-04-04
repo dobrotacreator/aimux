@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type todosMsg []db.Todo
@@ -281,7 +280,7 @@ func (m todosModel) View() string {
 			prio, statusText, textW, truncate(t.Text, textW), projW, project, tags)
 
 		if i == m.cursor {
-			line = lipgloss.NewStyle().Background(lipgloss.Color("237")).Width(m.width).Render(line)
+			line = selectedRowStyle.Width(m.width).Render(line)
 		}
 
 		b.WriteString(line)
