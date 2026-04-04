@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,12 @@ import (
 
 	"github.com/spf13/cobra"
 )
+
+// hookInput is the JSON that Claude Code pipes to hook commands via stdin.
+type hookInput struct {
+	SessionID string `json:"session_id"`
+	ToolName  string `json:"tool_name"`
+}
 
 var reportCmd = &cobra.Command{
 	Use:    "report",
@@ -30,13 +37,24 @@ var reportCmd = &cobra.Command{
 			return fmt.Errorf("--status-dir must be an absolute path, got %q", statusDir)
 		}
 
-		// Determine session name: env var first, then tmux session name
-		sessionName := os.Getenv("CLAUDE_SESSION_ID")
+		// Read hook input from stdin (Claude Code pipes JSON to hooks)
+		var input hookInput
+		if stat, err := os.Stdin.Stat(); err == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
+			_ = json.NewDecoder(os.Stdin).Decode(&input)
+		}
+
+		// Tool name: flag > stdin
+		if toolName == "" {
+			toolName = input.ToolName
+		}
+
+		// Session ID: stdin > tmux
+		sessionName := input.SessionID
 		if sessionName == "" {
 			var err error
 			sessionName, err = tmux.CurrentSession()
 			if err != nil {
-				return fmt.Errorf("cannot determine session: set CLAUDE_SESSION_ID or run inside tmux")
+				return fmt.Errorf("cannot determine session: not running as a Claude Code hook and not inside tmux")
 			}
 		}
 

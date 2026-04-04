@@ -32,7 +32,7 @@ type hookCmd struct {
 var defaultHooks = hooksConfig{
 	Hooks: map[string][]hookRule{
 		"PostToolUse": {
-			{Hooks: []hookCmd{{Type: "command", Command: "aimux report --event tool_use --tool $CLAUDE_TOOL_NAME"}}},
+			{Hooks: []hookCmd{{Type: "command", Command: "aimux report --event tool_use"}}},
 		},
 		"Notification": {
 			{Hooks: []hookCmd{{Type: "command", Command: "aimux report --event notification"}}},
