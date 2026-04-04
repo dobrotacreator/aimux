@@ -6,6 +6,7 @@ import (
 	"text/tabwriter"
 
 	"aimux/internal/db"
+	"aimux/internal/status"
 
 	"github.com/spf13/cobra"
 )
@@ -34,12 +35,6 @@ var projectAddCmd = &cobra.Command{
 		workDir, _ := cmd.Flags().GetString("work-dir")
 		statusDir, _ := cmd.Flags().GetString("status-dir")
 
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
-
 		p := db.Project{
 			Name:      name,
 			Type:      ptype,
@@ -63,12 +58,6 @@ var projectListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List registered projects",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
-
 		projects, err := store.ListProjects()
 		if err != nil {
 			return err
@@ -96,12 +85,6 @@ var projectRemoveCmd = &cobra.Command{
 	Short: "Unregister a project",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
-
 		if err := store.RemoveProject(args[0]); err != nil {
 			return err
 		}
@@ -126,6 +109,6 @@ func init() {
 	projectAddCmd.Flags().String("type", "docker", "Project type: docker or local")
 	projectAddCmd.Flags().String("container", "", "Docker container name or ID")
 	projectAddCmd.Flags().String("work-dir", "/workspace", "Working directory inside container/host")
-	projectAddCmd.Flags().String("status-dir", "/tmp/claude-status", "Status files directory")
+	projectAddCmd.Flags().String("status-dir", status.DefaultStatusDir, "Status files directory")
 	_ = projectAddCmd.MarkFlagRequired("name")
 }

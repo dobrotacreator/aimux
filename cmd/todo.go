@@ -32,12 +32,6 @@ var todoAddCmd = &cobra.Command{
 		tagsStr, _ := cmd.Flags().GetString("tag")
 		projectName, _ := cmd.Flags().GetString("project")
 
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
-
 		todo := db.Todo{
 			Text:     args[0],
 			Priority: priority,
@@ -70,12 +64,6 @@ var todoListCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		projectName, _ := cmd.Flags().GetString("project")
 		status, _ := cmd.Flags().GetString("status")
-
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
 
 		filter := db.TodoFilter{}
 		if projectName != "" {
@@ -130,12 +118,6 @@ var todoDoneCmd = &cobra.Command{
 			return fmt.Errorf("invalid id: %s", args[0])
 		}
 
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
-
 		if _, err := store.MarkTodoDone(id); err != nil {
 			return err
 		}
@@ -153,12 +135,6 @@ var todoDeleteCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("invalid id: %s", args[0])
 		}
-
-		store, err := openStore()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = store.Close() }()
 
 		if err := store.DeleteTodo(id); err != nil {
 			return err

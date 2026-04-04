@@ -2,6 +2,7 @@
 package monitor
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -12,32 +13,18 @@ import (
 
 	"aimux/internal/db"
 	"aimux/internal/docker"
+	"aimux/internal/status"
 	"aimux/internal/tmux"
 )
 
-type SessionStatus struct {
-	SessionName string     `json:"session_name"`
-	State       string     `json:"state"`
-	LastAction  string     `json:"last_action"`
-	Timestamp   time.Time  `json:"timestamp"`
-	Tasks       *TasksInfo `json:"tasks,omitempty"`
-	// Set by monitor, not from status file:
-	ProjectName string `json:"-"`
-	ProjectType string `json:"-"`
-}
+// SessionStatus is a type alias for the shared status type.
+type SessionStatus = status.SessionStatus
 
-type TasksInfo struct {
-	Total      int        `json:"total"`
-	Completed  int        `json:"completed"`
-	InProgress int        `json:"in_progress"`
-	Pending    int        `json:"pending"`
-	Items      []TaskItem `json:"items,omitempty"`
-}
+// TasksInfo is a type alias for the shared tasks info type.
+type TasksInfo = status.TasksInfo
 
-type TaskItem struct {
-	Subject string `json:"subject"`
-	Status  string `json:"status"`
-}
+// TaskItem is a type alias for the shared task item type.
+type TaskItem = status.TaskItem
 
 const activeThreshold = 2 * time.Second
 
@@ -108,12 +95,20 @@ func ReadContainerStatusDir(container, dir string) ([]SessionStatus, error) {
 
 // PollAll gathers session statuses from all registered projects.
 // Also discovers tmux sessions that may not have status files yet.
-func PollAll(projects []db.Project) ([]SessionStatus, error) {
+// The context can be used to cancel long-running operations between projects.
+func PollAll(ctx context.Context, projects []db.Project) ([]SessionStatus, error) {
 	var all []SessionStatus
 	var errs []error
 	seen := make(map[string]bool) // global dedup across projects
 
 	for _, p := range projects {
+		// Check for cancellation between projects
+		select {
+		case <-ctx.Done():
+			return all, ctx.Err()
+		default:
+		}
+
 		var statuses []SessionStatus
 		var sessions []tmux.Session
 

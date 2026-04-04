@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"aimux/internal/status"
 )
 
 func TestWriteStatus(t *testing.T) {
@@ -23,7 +25,7 @@ func TestWriteStatus(t *testing.T) {
 		t.Fatalf("read status file: %v", err)
 	}
 
-	var s Status
+	var s status.SessionStatus
 	if err := json.Unmarshal(data, &s); err != nil {
 		t.Fatalf("parse status: %v", err)
 	}
@@ -48,7 +50,7 @@ func TestWriteStatusNotification(t *testing.T) {
 	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "claude-1.json"))
-	var s Status
+	var s status.SessionStatus
 	if err := json.Unmarshal(data, &s); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func TestWriteStatusStop(t *testing.T) {
 	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "claude-1.json"))
-	var s Status
+	var s status.SessionStatus
 	if err := json.Unmarshal(data, &s); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +94,7 @@ func TestWriteStatusPreservesExistingFields(t *testing.T) {
 	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "claude-1.json"))
-	var s Status
+	var s status.SessionStatus
 	if err := json.Unmarshal(data, &s); err != nil {
 		t.Fatal(err)
 	}

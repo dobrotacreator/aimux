@@ -7,28 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"aimux/internal/status"
 )
-
-type Status struct {
-	SessionName string     `json:"session_name"`
-	State       string     `json:"state"`
-	LastAction  string     `json:"last_action"`
-	Timestamp   time.Time  `json:"timestamp"`
-	Tasks       *TasksInfo `json:"tasks,omitempty"`
-}
-
-type TasksInfo struct {
-	Total      int        `json:"total"`
-	Completed  int        `json:"completed"`
-	InProgress int        `json:"in_progress"`
-	Pending    int        `json:"pending"`
-	Items      []TaskItem `json:"items,omitempty"`
-}
-
-type TaskItem struct {
-	Subject string `json:"subject"`
-	Status  string `json:"status"`
-}
 
 type Event struct {
 	Type     string // "tool_use", "notification", "stop"
@@ -50,7 +31,7 @@ func WriteStatus(dir, sessionName string, e Event) error {
 	filePath := filepath.Join(dir, sessionName+".json")
 
 	// Read existing status
-	s := Status{SessionName: sessionName}
+	s := status.SessionStatus{SessionName: sessionName}
 	if data, err := os.ReadFile(filePath); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}

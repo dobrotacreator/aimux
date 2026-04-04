@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"aimux/internal/report"
+	"aimux/internal/status"
 	"aimux/internal/tmux"
 
 	"github.com/spf13/cobra"
@@ -51,6 +52,6 @@ func init() {
 
 	reportCmd.Flags().String("event", "", "Event type: tool_use, notification, stop")
 	reportCmd.Flags().String("tool", "", "Tool name (for tool_use events)")
-	reportCmd.Flags().String("status-dir", "/tmp/claude-status", "Status files directory")
+	reportCmd.Flags().String("status-dir", status.DefaultStatusDir, "Status files directory")
 	_ = reportCmd.MarkFlagRequired("event")
 }

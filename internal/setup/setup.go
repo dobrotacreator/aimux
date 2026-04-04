@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"aimux/internal/docker"
+	"aimux/internal/status"
 )
 
 // hooksConfig is the Claude Code settings.json structure for hooks.
@@ -79,7 +80,7 @@ func Container(container string) error {
 	fmt.Println("done")
 
 	// 5. Create status directory
-	if _, err := docker.Exec(container, "mkdir", "-p", "/tmp/claude-status"); err != nil {
+	if _, err := docker.Exec(container, "mkdir", "-p", status.DefaultStatusDir); err != nil {
 		return fmt.Errorf("create status dir in container: %w", err)
 	}
 

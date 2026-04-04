@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -37,7 +38,7 @@ func (m sessionsModel) loadSessions() tea.Msg {
 	if err != nil {
 		return errMsg{err}
 	}
-	statuses, err := monitor.PollAll(projects)
+	statuses, err := monitor.PollAll(context.Background(), projects)
 	return sessionsWithErrMsg{sessions: statuses, err: err}
 }
 
