@@ -50,7 +50,7 @@ func Container(container string) error {
 	_, err := docker.Exec(container, "which", "tmux")
 	if err != nil {
 		fmt.Println("installing")
-		if _, err := docker.Exec(container, "sh", "-c", "apt-get update -qq && apt-get install -y -qq tmux"); err != nil {
+		if _, err := docker.ExecLong(container, "sh", "-c", "apt-get update -qq && apt-get install -y -qq tmux"); err != nil {
 			return fmt.Errorf("install tmux: %w", err)
 		}
 	} else {
@@ -106,7 +106,10 @@ func Local() error {
 	fmt.Println("done")
 
 	// 3. Create status directory
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("cannot determine home directory: %w", err)
+	}
 	statusDir := filepath.Join(home, ".claude", "status")
 	if err := os.MkdirAll(statusDir, 0o755); err != nil {
 		return fmt.Errorf("create status dir: %w", err)
@@ -162,14 +165,19 @@ func configureHooksInContainer(container string) error {
 		return err
 	}
 
-	// Write via docker exec
-	_, err = docker.Exec(container, "sh", "-c",
-		fmt.Sprintf("echo '%s' > %s/settings.json", strings.ReplaceAll(string(merged), "'", "\\'\\'\\'"), claudeDir))
-	return err
+	// Write settings via stdin (safe — no shell escaping needed)
+	settingsPath := claudeDir + "/settings.json"
+	if err := docker.ExecStdin(container, merged, "tee", settingsPath); err != nil {
+		return fmt.Errorf("write settings: %w", err)
+	}
+	return nil
 }
 
 func configureHooksLocal() error {
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("cannot determine home directory: %w", err)
+	}
 	settingsPath := filepath.Join(home, ".claude", "settings.json")
 
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {

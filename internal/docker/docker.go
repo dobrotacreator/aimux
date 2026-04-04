@@ -37,9 +37,27 @@ func ExecContext(ctx context.Context, container string, args ...string) (string,
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("docker exec %s %v: timeout after context deadline", container, args)
+		}
 		return "", fmt.Errorf("docker exec %s %v: %s", container, args, strings.TrimSpace(stderr.String()))
 	}
 	return string(out), nil
+}
+
+// ExecStdin runs a command inside a container, piping data to its stdin.
+func ExecStdin(container string, stdin []byte, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	cmdArgs := append([]string{"exec", "-i", container}, args...)
+	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
+	cmd.Stdin = bytes.NewReader(stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker exec %s %v: %s", container, args, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 // CopyTo copies a local file into a container.
@@ -74,7 +92,9 @@ func ListContainers() ([]string, error) {
 
 // IsAvailable checks if a container is running and reachable.
 func IsAvailable(container string) bool {
-	out, err := exec.Command("docker", "inspect", "--format", "{{.State.Running}}", container).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "inspect", "--format", "{{.State.Running}}", container).Output()
 	if err != nil {
 		return false
 	}

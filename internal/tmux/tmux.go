@@ -3,6 +3,8 @@ package tmux
 import (
 	"os/exec"
 	"strings"
+
+	"aimux/internal/docker"
 )
 
 const SessionPrefix = "claude-"
@@ -45,14 +47,14 @@ func ListLocal() ([]Session, error) {
 
 // ListInContainer lists claude tmux sessions inside a Docker container.
 func ListInContainer(container string) ([]Session, error) {
-	out, err := exec.Command("docker", "exec", container, "tmux", "list-sessions").CombinedOutput()
+	out, err := docker.Exec(container, "tmux", "list-sessions")
 	if err != nil {
-		if strings.Contains(string(out), "no server running") || strings.Contains(string(out), "no current client") {
+		if strings.Contains(err.Error(), "no server running") || strings.Contains(err.Error(), "no current client") {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return ParseListSessions(string(out)), nil
+	return ParseListSessions(out), nil
 }
 
 // AttachArgs returns the command args to attach to a local tmux session.
