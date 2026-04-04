@@ -29,6 +29,9 @@ type tickMsg time.Time
 // errMsg carries a store or background error to display in the status bar.
 type errMsg struct{ err error }
 
+// infoMsg carries a success/info message to display in the status bar.
+type infoMsg struct{ text string }
+
 // App is the root bubbletea model.
 type App struct {
 	store     *db.Store
@@ -130,7 +133,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(tickCmd(), a.sessions.loadSessions, a.todos.loadTodos, a.projects.loadProjects)
 
 	case errMsg:
-		a.lastErr = msg.err.Error()
+		a.lastErr = "ERROR: " + msg.err.Error()
+		return a, nil
+
+	case infoMsg:
+		a.lastErr = msg.text
 		return a, nil
 	}
 
@@ -182,6 +189,7 @@ func (a App) View() string {
 			fmt.Sprintf("  %-12s %s", keys.Search.Help().Key, keys.Search.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Refresh.Help().Key, keys.Refresh.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Setup.Help().Key, keys.Setup.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.NewSession.Help().Key, keys.NewSession.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Priority.Help().Key, keys.Priority.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Help.Help().Key, "toggle help"),
 			fmt.Sprintf("  %-12s %s", keys.Quit.Help().Key, keys.Quit.Help().Desc),
@@ -209,7 +217,7 @@ func (a App) View() string {
 		statusText = a.projects.StatusHint()
 	}
 	if a.lastErr != "" {
-		statusText = "ERROR: " + a.lastErr
+		statusText = a.lastErr
 	}
 	statusBar := statusBarStyle.Width(a.width).Render(helpStyle.Render(statusText))
 	b.WriteString("\n")

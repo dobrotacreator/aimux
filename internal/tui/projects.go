@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"aimux/internal/db"
+	"aimux/internal/session"
 	"aimux/internal/status"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -127,6 +128,10 @@ func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 		case key.Matches(msg, keys.Setup):
 			if m.cursor < len(m.projects) {
 				return m.runSetup()
+			}
+		case key.Matches(msg, keys.NewSession):
+			if m.cursor < len(m.projects) {
+				return m.startSession()
 			}
 		}
 	}
@@ -308,8 +313,22 @@ func (m projectsModel) runSetup() (projectsModel, tea.Cmd) {
 	})
 }
 
+func (m projectsModel) startSession() (projectsModel, tea.Cmd) {
+	if m.cursor >= len(m.projects) {
+		return m, nil
+	}
+	p := m.projects[m.cursor]
+	return m, func() tea.Msg {
+		name, err := session.Create(p, "")
+		if err != nil {
+			return errMsg{err}
+		}
+		return infoMsg{text: fmt.Sprintf("Session %q started", name)}
+	}
+}
+
 func (m projectsModel) StatusHint() string {
-	return "↑↓ navigate | a add | d delete | s setup | ? help"
+	return "↑↓ navigate | a add | n new session | d delete | s setup | ? help"
 }
 
 func (m projectsModel) View() string {
