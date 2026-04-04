@@ -1,0 +1,187 @@
+// internal/setup/setup.go
+package setup
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"aimux/internal/docker"
+)
+
+// hooksConfig is the Claude Code settings.json structure for hooks.
+type hooksConfig struct {
+	Hooks map[string][]hookEntry `json:"hooks"`
+}
+
+type hookEntry struct {
+	Command string `json:"command"`
+}
+
+var defaultHooks = hooksConfig{
+	Hooks: map[string][]hookEntry{
+		"PostToolUse": {
+			{Command: "aimux report --event tool_use --tool $CLAUDE_TOOL_NAME"},
+		},
+		"Notification": {
+			{Command: "aimux report --event notification"},
+		},
+		"Stop": {
+			{Command: "aimux report --event stop"},
+		},
+	},
+}
+
+// Container sets up aimux inside a Docker container.
+func Container(container string) error {
+	fmt.Printf("Setting up container %q...\n", container)
+
+	// 1. Check container is running
+	if !docker.IsAvailable(container) {
+		return fmt.Errorf("container %q is not running", container)
+	}
+
+	// 2. Install tmux if missing
+	fmt.Print("  Checking tmux... ")
+	_, err := docker.Exec(container, "which", "tmux")
+	if err != nil {
+		fmt.Println("installing")
+		if _, err := docker.Exec(container, "sh", "-c", "apt-get update -qq && apt-get install -y -qq tmux"); err != nil {
+			return fmt.Errorf("install tmux: %w", err)
+		}
+	} else {
+		fmt.Println("found")
+	}
+
+	// 3. Copy aimux binary (linux/amd64 version)
+	fmt.Print("  Copying aimux binary... ")
+	binaryPath, err := findLinuxBinary()
+	if err != nil {
+		return fmt.Errorf("find linux binary: %w", err)
+	}
+	if err := docker.CopyTo(binaryPath, container, "/usr/local/bin/aimux"); err != nil {
+		return fmt.Errorf("copy binary: %w", err)
+	}
+	docker.Exec(container, "chmod", "+x", "/usr/local/bin/aimux")
+	fmt.Println("done")
+
+	// 4. Configure Claude Code hooks
+	fmt.Print("  Configuring hooks... ")
+	if err := configureHooksInContainer(container); err != nil {
+		return fmt.Errorf("configure hooks: %w", err)
+	}
+	fmt.Println("done")
+
+	// 5. Create status directory
+	docker.Exec(container, "mkdir", "-p", "/tmp/claude-status")
+
+	fmt.Printf("Container %q is ready.\n", container)
+	return nil
+}
+
+// Local sets up aimux on the local machine.
+func Local() error {
+	fmt.Println("Setting up local environment...")
+
+	// 1. Check tmux
+	fmt.Print("  Checking tmux... ")
+	if _, err := exec.LookPath("tmux"); err != nil {
+		return fmt.Errorf("tmux not found — install it first (brew install tmux)")
+	}
+	fmt.Println("found")
+
+	// 2. Configure hooks
+	fmt.Print("  Configuring hooks... ")
+	if err := configureHooksLocal(); err != nil {
+		return fmt.Errorf("configure hooks: %w", err)
+	}
+	fmt.Println("done")
+
+	// 3. Create status directory
+	home, _ := os.UserHomeDir()
+	statusDir := filepath.Join(home, ".claude", "status")
+	os.MkdirAll(statusDir, 0o755)
+
+	fmt.Println("Local environment is ready.")
+	return nil
+}
+
+func findLinuxBinary() (string, error) {
+	// Look for pre-built linux binary next to the current binary
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(exe)
+
+	// Check for aimux-linux-amd64 in same directory
+	linuxBin := filepath.Join(dir, "aimux-linux-amd64")
+	if _, err := os.Stat(linuxBin); err == nil {
+		return linuxBin, nil
+	}
+
+	// If we're already on linux, use the current binary
+	if runtime.GOOS == "linux" {
+		return exe, nil
+	}
+
+	return "", fmt.Errorf("linux binary not found at %s — build it with 'make build-linux'", linuxBin)
+}
+
+func configureHooksInContainer(container string) error {
+	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
+
+	// Ensure .claude directory exists
+	docker.Exec(container, "mkdir", "-p", "/root/.claude")
+
+	// Read existing settings if any
+	existing, _ := docker.ReadFile(container, "/root/.claude/settings.json")
+	merged := mergeSettings(existing, hooksJSON)
+
+	// Write via docker exec
+	_, err := docker.Exec(container, "sh", "-c",
+		fmt.Sprintf("echo '%s' > /root/.claude/settings.json", strings.ReplaceAll(string(merged), "'", "'\\''")))
+	return err
+}
+
+func configureHooksLocal() error {
+	home, _ := os.UserHomeDir()
+	settingsPath := filepath.Join(home, ".claude", "settings.json")
+
+	os.MkdirAll(filepath.Dir(settingsPath), 0o755)
+
+	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
+
+	existing, _ := os.ReadFile(settingsPath)
+	merged := mergeSettings(string(existing), hooksJSON)
+
+	return os.WriteFile(settingsPath, merged, 0o644)
+}
+
+// mergeSettings merges hook configuration into existing settings JSON.
+// If no existing settings, returns just the hooks config.
+func mergeSettings(existing string, hooksJSON []byte) []byte {
+	if strings.TrimSpace(existing) == "" {
+		return hooksJSON
+	}
+
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(existing), &settings); err != nil {
+		return hooksJSON
+	}
+
+	settings["hooks"] = hooksJSON
+	// Actually we need just the hooks value, not the whole object
+	var hooks hooksConfig
+	json.Unmarshal(hooksJSON, &hooks)
+
+	hooksRaw, _ := json.Marshal(hooks.Hooks)
+	settings["hooks"] = hooksRaw
+
+	merged, _ := json.MarshalIndent(settings, "", "  ")
+	return merged
+}
