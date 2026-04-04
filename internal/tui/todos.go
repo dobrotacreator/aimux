@@ -108,10 +108,12 @@ func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
+		wasSearching := m.mode == todoSearching
 		m.mode = todoNormal
 		m.input.Blur()
-		if m.mode == todoSearching {
+		if wasSearching {
 			m.filter.Search = nil
+			return m, m.loadTodos
 		}
 		return m, nil
 	case "enter":
