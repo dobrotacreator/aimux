@@ -16,23 +16,29 @@ import (
 
 // hooksConfig is the Claude Code settings.json structure for hooks.
 type hooksConfig struct {
-	Hooks map[string][]hookEntry `json:"hooks"`
+	Hooks map[string][]hookRule `json:"hooks"`
 }
 
-type hookEntry struct {
+type hookRule struct {
+	Matcher string    `json:"matcher,omitempty"`
+	Hooks   []hookCmd `json:"hooks"`
+}
+
+type hookCmd struct {
+	Type    string `json:"type"`
 	Command string `json:"command"`
 }
 
 var defaultHooks = hooksConfig{
-	Hooks: map[string][]hookEntry{
+	Hooks: map[string][]hookRule{
 		"PostToolUse": {
-			{Command: "aimux report --event tool_use --tool $CLAUDE_TOOL_NAME"},
+			{Hooks: []hookCmd{{Type: "command", Command: "aimux report --event tool_use --tool $CLAUDE_TOOL_NAME"}}},
 		},
 		"Notification": {
-			{Command: "aimux report --event notification"},
+			{Hooks: []hookCmd{{Type: "command", Command: "aimux report --event notification"}}},
 		},
 		"Stop": {
-			{Command: "aimux report --event stop"},
+			{Hooks: []hookCmd{{Type: "command", Command: "aimux report --event stop"}}},
 		},
 	},
 }
@@ -214,7 +220,7 @@ func mergeSettings(existing string, hooksJSON []byte) ([]byte, bool, error) {
 	}
 
 	// Parse existing hooks (if any)
-	var existingHooks map[string][]hookEntry
+	var existingHooks map[string][]hookRule
 	hadHooks := false
 	if raw, ok := settings["hooks"]; ok {
 		if err := json.Unmarshal(raw, &existingHooks); err == nil && len(existingHooks) > 0 {
@@ -222,14 +228,14 @@ func mergeSettings(existing string, hooksJSON []byte) ([]byte, bool, error) {
 		}
 	}
 	if existingHooks == nil {
-		existingHooks = make(map[string][]hookEntry)
+		existingHooks = make(map[string][]hookRule)
 	}
 
 	// Append our hooks to each type, avoiding duplicates
-	for hookType, entries := range newHooks.Hooks {
-		for _, newEntry := range entries {
-			if !containsHook(existingHooks[hookType], newEntry.Command) {
-				existingHooks[hookType] = append(existingHooks[hookType], newEntry)
+	for hookType, rules := range newHooks.Hooks {
+		for _, newRule := range rules {
+			if len(newRule.Hooks) > 0 && !containsHookCmd(existingHooks[hookType], newRule.Hooks[0].Command) {
+				existingHooks[hookType] = append(existingHooks[hookType], newRule)
 			}
 		}
 	}
@@ -247,10 +253,12 @@ func mergeSettings(existing string, hooksJSON []byte) ([]byte, bool, error) {
 	return merged, hadHooks, nil
 }
 
-func containsHook(entries []hookEntry, command string) bool {
-	for _, e := range entries {
-		if e.Command == command {
-			return true
+func containsHookCmd(rules []hookRule, command string) bool {
+	for _, r := range rules {
+		for _, h := range r.Hooks {
+			if h.Command == command {
+				return true
+			}
 		}
 	}
 	return false

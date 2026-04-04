@@ -66,7 +66,7 @@ func TestMergeSettingsWhitespaceOnly(t *testing.T) {
 
 func TestMergeSettingsPreservesExistingHooks(t *testing.T) {
 	hooks, _ := json.MarshalIndent(defaultHooks, "", "  ")
-	existing := `{"hooks": {"PostToolUse": [{"command": "my-custom-hook"}]}}`
+	existing := `{"hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": "my-custom-hook"}]}]}}`
 	result, hadHooks, err := mergeSettings(existing, hooks)
 	if err != nil {
 		t.Fatal(err)
@@ -80,18 +80,18 @@ func TestMergeSettingsPreservesExistingHooks(t *testing.T) {
 	if err := json.Unmarshal(result, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	var mergedHooks map[string][]hookEntry
+	var mergedHooks map[string][]hookRule
 	if err := json.Unmarshal(parsed["hooks"], &mergedHooks); err != nil {
 		t.Fatal(err)
 	}
 
 	postToolUse := mergedHooks["PostToolUse"]
 	if len(postToolUse) != 2 {
-		t.Fatalf("expected 2 PostToolUse hooks (custom + aimux), got %d", len(postToolUse))
+		t.Fatalf("expected 2 PostToolUse rules (custom + aimux), got %d", len(postToolUse))
 	}
 	// First should be existing, second appended
-	if postToolUse[0].Command != "my-custom-hook" {
-		t.Fatalf("expected custom hook preserved, got %q", postToolUse[0].Command)
+	if len(postToolUse[0].Hooks) == 0 || postToolUse[0].Hooks[0].Command != "my-custom-hook" {
+		t.Fatal("expected custom hook preserved")
 	}
 }
 
@@ -111,15 +111,15 @@ func TestMergeSettingsNoDuplicates(t *testing.T) {
 	if err := json.Unmarshal(result2, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	var mergedHooks map[string][]hookEntry
+	var mergedHooks map[string][]hookRule
 	if err := json.Unmarshal(parsed["hooks"], &mergedHooks); err != nil {
 		t.Fatal(err)
 	}
 
-	// Each hook type should have exactly 1 entry (no duplicates)
-	for hookType, entries := range mergedHooks {
-		if len(entries) != 1 {
-			t.Fatalf("expected 1 entry for %s after double merge, got %d", hookType, len(entries))
+	// Each hook type should have exactly 1 rule (no duplicates)
+	for hookType, rules := range mergedHooks {
+		if len(rules) != 1 {
+			t.Fatalf("expected 1 rule for %s after double merge, got %d", hookType, len(rules))
 		}
 	}
 }
