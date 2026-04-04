@@ -2,10 +2,8 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 )
@@ -41,22 +39,58 @@ func (s *Store) CreateTodo(t Todo) (Todo, error) {
 		t.Tags = []string{}
 	}
 
-	tagsJSON, _ := json.Marshal(t.Tags)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Todo{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 
-	res, err := s.db.Exec(
-		`INSERT INTO todos (text, status, priority, tags, project_id) VALUES (?, ?, ?, ?, ?)`,
-		t.Text, t.Status, t.Priority, string(tagsJSON), t.ProjectID,
+	res, err := tx.Exec(
+		`INSERT INTO todos (text, status, priority, tags, project_id) VALUES (?, ?, ?, '[]', ?)`,
+		t.Text, t.Status, t.Priority, t.ProjectID,
 	)
 	if err != nil {
 		return Todo{}, fmt.Errorf("insert todo: %w", err)
 	}
-
 	t.ID, _ = res.LastInsertId()
+
+	if err := s.setTodoTags(tx, t.ID, t.Tags); err != nil {
+		return Todo{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return Todo{}, fmt.Errorf("commit: %w", err)
+	}
 	return t, nil
 }
 
+func (s *Store) setTodoTags(tx *sql.Tx, todoID int64, tags []string) error {
+	if _, err := tx.Exec(`DELETE FROM todo_tags WHERE todo_id = ?`, todoID); err != nil {
+		return fmt.Errorf("clear tags: %w", err)
+	}
+
+	for _, tagName := range tags {
+		tagName = strings.TrimSpace(tagName)
+		if tagName == "" {
+			continue
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO tags (name) VALUES (?)`, tagName); err != nil {
+			return fmt.Errorf("insert tag %q: %w", tagName, err)
+		}
+		if _, err := tx.Exec(
+			`INSERT OR IGNORE INTO todo_tags (todo_id, tag_id) SELECT ?, id FROM tags WHERE name = ?`,
+			todoID, tagName,
+		); err != nil {
+			return fmt.Errorf("link tag %q: %w", tagName, err)
+		}
+	}
+	return nil
+}
+
 func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
-	query := `SELECT t.id, t.text, t.status, t.priority, t.tags, t.project_id, COALESCE(p.name, ''), t.created_at, t.updated_at
+	query := `SELECT t.id, t.text, t.status, t.priority,
+		COALESCE((SELECT GROUP_CONCAT(tg.name, ',') FROM todo_tags tt JOIN tags tg ON tt.tag_id = tg.id WHERE tt.todo_id = t.id), ''),
+		t.project_id, COALESCE(p.name, ''), t.created_at, t.updated_at
 		FROM todos t LEFT JOIN projects p ON t.project_id = p.id`
 
 	var conditions []string
@@ -85,9 +119,10 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 	}
 	if len(f.Tags) > 0 {
 		for _, tag := range f.Tags {
-			conditions = append(conditions, `t.tags LIKE ? ESCAPE '\'`)
-			escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(tag)
-			args = append(args, `%"`+escaped+`"%`)
+			conditions = append(conditions, `EXISTS (
+				SELECT 1 FROM todo_tags tt JOIN tags tg ON tt.tag_id = tg.id
+				WHERE tt.todo_id = t.id AND tg.name = ?)`)
+			args = append(args, tag)
 		}
 	}
 
@@ -110,12 +145,13 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 	var todos []Todo
 	for rows.Next() {
 		var t Todo
-		var tagsJSON string
-		if err := rows.Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.ProjectName, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		var tagsStr string
+		if err := rows.Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsStr, &t.ProjectID, &t.ProjectName, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("list todos: %w", err)
 		}
-		_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
-		if t.Tags == nil {
+		if tagsStr != "" {
+			t.Tags = strings.Split(tagsStr, ",")
+		} else {
 			t.Tags = []string{}
 		}
 		todos = append(todos, t)
@@ -151,14 +187,21 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 
 	// Read the result inside the transaction
 	var t Todo
-	var tagsJSON string
-	err = tx.QueryRow(
-		`SELECT id, text, status, priority, tags, project_id, created_at, updated_at FROM todos WHERE id = ?`, id,
-	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
+	var tagsStr string
+	err = tx.QueryRow(`
+		SELECT t.id, t.text, t.status, t.priority,
+			COALESCE((SELECT GROUP_CONCAT(tg.name, ',') FROM todo_tags tt JOIN tags tg ON tt.tag_id = tg.id WHERE tt.todo_id = t.id), ''),
+			t.project_id, t.created_at, t.updated_at
+		FROM todos t WHERE t.id = ?`, id,
+	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsStr, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return Todo{}, fmt.Errorf("read updated todo: %w", err)
 	}
-	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
+	if tagsStr != "" {
+		t.Tags = strings.Split(tagsStr, ",")
+	} else {
+		t.Tags = []string{}
+	}
 
 	if err := tx.Commit(); err != nil {
 		return Todo{}, fmt.Errorf("commit: %w", err)
@@ -195,14 +238,21 @@ func (s *Store) CycleTodoPriority(id int64) (Todo, error) {
 	}
 
 	var t Todo
-	var tagsJSON string
-	err = tx.QueryRow(
-		`SELECT id, text, status, priority, tags, project_id, created_at, updated_at FROM todos WHERE id = ?`, id,
-	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
+	var tagsStr string
+	err = tx.QueryRow(`
+		SELECT t.id, t.text, t.status, t.priority,
+			COALESCE((SELECT GROUP_CONCAT(tg.name, ',') FROM todo_tags tt JOIN tags tg ON tt.tag_id = tg.id WHERE tt.todo_id = t.id), ''),
+			t.project_id, t.created_at, t.updated_at
+		FROM todos t WHERE t.id = ?`, id,
+	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsStr, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return Todo{}, fmt.Errorf("read updated todo: %w", err)
 	}
-	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
+	if tagsStr != "" {
+		t.Tags = strings.Split(tagsStr, ",")
+	} else {
+		t.Tags = []string{}
+	}
 
 	if err := tx.Commit(); err != nil {
 		return Todo{}, fmt.Errorf("commit: %w", err)
@@ -212,10 +262,15 @@ func (s *Store) CycleTodoPriority(id int64) (Todo, error) {
 }
 
 func (s *Store) UpdateTodo(t Todo) (Todo, error) {
-	tagsJSON, _ := json.Marshal(t.Tags)
-	res, err := s.db.Exec(
-		`UPDATE todos SET text = ?, priority = ?, tags = ?, project_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-		t.Text, t.Priority, string(tagsJSON), t.ProjectID, t.ID,
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Todo{}, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.Exec(
+		`UPDATE todos SET text = ?, priority = ?, project_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+		t.Text, t.Priority, t.ProjectID, t.ID,
 	)
 	if err != nil {
 		return Todo{}, fmt.Errorf("update todo: %w", err)
@@ -227,6 +282,15 @@ func (s *Store) UpdateTodo(t Todo) (Todo, error) {
 	if n == 0 {
 		return Todo{}, fmt.Errorf("todo %d: %w", t.ID, ErrNotFound)
 	}
+
+	if err := s.setTodoTags(tx, t.ID, t.Tags); err != nil {
+		return Todo{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return Todo{}, fmt.Errorf("commit: %w", err)
+	}
+
 	return s.getTodo(t.ID)
 }
 
@@ -263,47 +327,42 @@ func (s *Store) MarkTodoDone(id int64) (Todo, error) {
 
 // ListTags returns all unique tags across all todos, sorted alphabetically.
 func (s *Store) ListTags() ([]string, error) {
-	rows, err := s.db.Query(`SELECT tags FROM todos WHERE tags != '[]'`)
+	rows, err := s.db.Query(`SELECT name FROM tags ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("list tags: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	seen := make(map[string]bool)
+	var tags []string
 	for rows.Next() {
-		var tagsJSON string
-		if err := rows.Scan(&tagsJSON); err != nil {
-			continue
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan tag: %w", err)
 		}
-		var tags []string
-		if err := json.Unmarshal([]byte(tagsJSON), &tags); err != nil {
-			continue
-		}
-		for _, t := range tags {
-			seen[t] = true
-		}
+		tags = append(tags, name)
 	}
-
-	result := make([]string, 0, len(seen))
-	for t := range seen {
-		result = append(result, t)
-	}
-	sort.Strings(result)
-	return result, rows.Err()
+	return tags, rows.Err()
 }
 
 func (s *Store) getTodo(id int64) (Todo, error) {
 	var t Todo
-	var tagsJSON string
-	err := s.db.QueryRow(
-		`SELECT id, text, status, priority, tags, project_id, created_at, updated_at FROM todos WHERE id = ?`, id,
-	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
+	var tagsStr string
+	err := s.db.QueryRow(`
+		SELECT t.id, t.text, t.status, t.priority,
+			COALESCE((SELECT GROUP_CONCAT(tg.name, ',') FROM todo_tags tt JOIN tags tg ON tt.tag_id = tg.id WHERE tt.todo_id = t.id), ''),
+			t.project_id, t.created_at, t.updated_at
+		FROM todos t WHERE t.id = ?`, id,
+	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsStr, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
 		}
 		return Todo{}, fmt.Errorf("get todo %d: %w", id, err)
 	}
-	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
+	if tagsStr != "" {
+		t.Tags = strings.Split(tagsStr, ",")
+	} else {
+		t.Tags = []string{}
+	}
 	return t, nil
 }

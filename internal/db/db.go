@@ -90,6 +90,53 @@ func (s *Store) migrate() error {
 		return fmt.Errorf("create index: %w", err)
 	}
 
+	_, err = tx.Exec(`
+		CREATE TABLE IF NOT EXISTS tags (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE
+		)
+	`)
+	if err != nil {
+		return fmt.Errorf("create tags table: %w", err)
+	}
+
+	_, err = tx.Exec(`
+		CREATE TABLE IF NOT EXISTS todo_tags (
+			todo_id INTEGER NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
+			tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+			PRIMARY KEY (todo_id, tag_id)
+		)
+	`)
+	if err != nil {
+		return fmt.Errorf("create todo_tags table: %w", err)
+	}
+
+	_, err = tx.Exec(`CREATE INDEX IF NOT EXISTS idx_todo_tags_tag_id ON todo_tags(tag_id)`)
+	if err != nil {
+		return fmt.Errorf("create todo_tags index: %w", err)
+	}
+
+	// Migrate existing JSON tags to normalized tables (only runs if tags column still has data)
+	_, err = tx.Exec(`
+		INSERT OR IGNORE INTO tags (name)
+		SELECT DISTINCT value FROM todos, json_each(todos.tags)
+		WHERE todos.tags != '[]'
+	`)
+	if err != nil {
+		return fmt.Errorf("migrate tags data: %w", err)
+	}
+
+	_, err = tx.Exec(`
+		INSERT OR IGNORE INTO todo_tags (todo_id, tag_id)
+		SELECT todos.id, tags.id
+		FROM todos, json_each(todos.tags) AS je
+		JOIN tags ON tags.name = je.value
+		WHERE todos.tags != '[]'
+	`)
+	if err != nil {
+		return fmt.Errorf("migrate todo_tags data: %w", err)
+	}
+
 	return tx.Commit()
 }
 
