@@ -147,6 +147,12 @@ func PollAll(ctx context.Context, projects []db.Project) ([]SessionStatus, error
 			statusMap[s.SessionName] = s
 		}
 
+		// Build set of live tmux session names
+		liveSessions := make(map[string]bool, len(sessions))
+		for _, sess := range sessions {
+			liveSessions[sess.Name] = true
+		}
+
 		// Add tmux sessions that have no status file (newly started, hooks not fired yet)
 		for _, sess := range sessions {
 			if _, exists := statusMap[sess.Name]; !exists {
@@ -156,6 +162,15 @@ func PollAll(ctx context.Context, projects []db.Project) ([]SessionStatus, error
 					ProjectName: p.Name,
 					ProjectType: p.Type,
 				}
+			}
+		}
+
+		// Mark sessions that have status files but no live tmux session as stopped
+		for name, s := range statusMap {
+			if !liveSessions[name] && s.State != "stopped" {
+				s.State = "stopped"
+				s.LastAction = "session ended"
+				statusMap[name] = s
 			}
 		}
 
