@@ -107,11 +107,7 @@ func Local() error {
 	fmt.Println("done")
 
 	// 3. Create status directory
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("cannot determine home directory: %w", err)
-	}
-	statusDir := filepath.Join(home, ".claude", "status")
+	statusDir := status.DefaultStatusDir
 	if err := os.MkdirAll(statusDir, 0o755); err != nil {
 		return fmt.Errorf("create status dir: %w", err)
 	}
@@ -152,6 +148,10 @@ func configureHooksInContainer(container string) error {
 		homeDir = "/root"
 	}
 	homeDir = strings.TrimSpace(homeDir)
+	// Validate the returned home directory
+	if !filepath.IsAbs(homeDir) || strings.Contains(homeDir, "..") {
+		return fmt.Errorf("container returned invalid home directory: %q", homeDir)
+	}
 
 	claudeDir := homeDir + "/.claude"
 

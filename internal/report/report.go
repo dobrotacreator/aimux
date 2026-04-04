@@ -48,6 +48,10 @@ func WriteStatus(dir, sessionName string, e Event) error {
 		s.State = "waiting_for_input"
 	case "stop":
 		s.State = "stopped"
+	default:
+		if e.Type != "" {
+			return fmt.Errorf("unknown event type: %q", e.Type)
+		}
 	}
 
 	// Atomic write: write to temp, then rename
@@ -65,6 +69,11 @@ func WriteStatus(dir, sessionName string, e Event) error {
 		_ = tmpFile.Close()
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("write temp file: %w", err)
+	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("sync temp file: %w", err)
 	}
 	if err := tmpFile.Close(); err != nil {
 		_ = os.Remove(tmpPath)

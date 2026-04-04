@@ -74,7 +74,10 @@ func (s *Store) RemoveProject(name string) error {
 	if err != nil {
 		return fmt.Errorf("remove project: %w", err)
 	}
-	n, _ := res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check rows affected: %w", err)
+	}
 	if n == 0 {
 		return fmt.Errorf("project %q: %w", name, ErrNotFound)
 	}

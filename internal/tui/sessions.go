@@ -183,7 +183,8 @@ func (m sessionsModel) View() string {
 				default:
 					icon = " "
 				}
-				fmt.Fprintf(&b, "  [%s] %s\n", icon, item.Subject)
+				subjectWidth := max(10, m.width-8) // account for "  [x] " prefix
+				fmt.Fprintf(&b, "  [%s] %s\n", icon, truncate(item.Subject, subjectWidth))
 				shown++
 			}
 		} else {

@@ -73,8 +73,9 @@ func (s *Store) ListTodos(f TodoFilter) ([]Todo, error) {
 		args = append(args, *f.Priority)
 	}
 	if f.Search != nil {
-		conditions = append(conditions, "t.text LIKE ?")
-		args = append(args, "%"+*f.Search+"%")
+		conditions = append(conditions, `t.text LIKE ? ESCAPE '\'`)
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(*f.Search)
+		args = append(args, "%"+escaped+"%")
 	}
 
 	if len(conditions) > 0 {
@@ -132,14 +133,25 @@ func (s *Store) CycleTodoStatus(id int64) (Todo, error) {
 
 	_, err = tx.Exec(`UPDATE todos SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, next, id)
 	if err != nil {
-		return Todo{}, err
+		return Todo{}, fmt.Errorf("update todo status: %w", err)
 	}
+
+	// Read the result inside the transaction
+	var t Todo
+	var tagsJSON string
+	err = tx.QueryRow(
+		`SELECT id, text, status, priority, tags, project_id, created_at, updated_at FROM todos WHERE id = ?`, id,
+	).Scan(&t.ID, &t.Text, &t.Status, &t.Priority, &tagsJSON, &t.ProjectID, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		return Todo{}, fmt.Errorf("read updated todo: %w", err)
+	}
+	_ = json.Unmarshal([]byte(tagsJSON), &t.Tags)
 
 	if err := tx.Commit(); err != nil {
 		return Todo{}, fmt.Errorf("commit: %w", err)
 	}
 
-	return s.getTodo(id)
+	return t, nil
 }
 
 func (s *Store) UpdateTodo(t Todo) (Todo, error) {
@@ -151,7 +163,10 @@ func (s *Store) UpdateTodo(t Todo) (Todo, error) {
 	if err != nil {
 		return Todo{}, fmt.Errorf("update todo: %w", err)
 	}
-	n, _ := res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Todo{}, fmt.Errorf("check rows affected: %w", err)
+	}
 	if n == 0 {
 		return Todo{}, fmt.Errorf("todo %d: %w", t.ID, ErrNotFound)
 	}
@@ -163,7 +178,10 @@ func (s *Store) DeleteTodo(id int64) error {
 	if err != nil {
 		return fmt.Errorf("delete todo: %w", err)
 	}
-	n, _ := res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check rows affected: %w", err)
+	}
 	if n == 0 {
 		return fmt.Errorf("todo %d: %w", id, ErrNotFound)
 	}
@@ -176,7 +194,10 @@ func (s *Store) MarkTodoDone(id int64) (Todo, error) {
 	if err != nil {
 		return Todo{}, fmt.Errorf("mark todo done: %w", err)
 	}
-	n, _ := res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Todo{}, fmt.Errorf("check rows affected: %w", err)
+	}
 	if n == 0 {
 		return Todo{}, fmt.Errorf("todo %d: %w", id, ErrNotFound)
 	}
