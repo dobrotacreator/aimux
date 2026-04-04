@@ -11,16 +11,16 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 // --- Tick messages ---
 
-type animTickMsg time.Time  //nolint:unused // used in Task 4 (app.go)
-type timerTickMsg time.Time //nolint:unused // used in Task 4 (app.go)
+type animTickMsg time.Time
+type timerTickMsg time.Time
 
-func animTickCmd() tea.Cmd { //nolint:unused // used in Task 4 (app.go)
+func animTickCmd() tea.Cmd {
 	return tea.Tick(80*time.Millisecond, func(t time.Time) tea.Msg {
 		return animTickMsg(t)
 	})
 }
 
-func timerTickCmd() tea.Cmd { //nolint:unused // used in Task 4 (app.go)
+func timerTickCmd() tea.Cmd {
 	return tea.Tick(time.Second, func(t time.Time) tea.Msg {
 		return timerTickMsg(t)
 	})
@@ -103,28 +103,28 @@ func (f *fade) step() int {
 
 // --- Aggregated Animation State ---
 
-type animState struct { //nolint:unused // used in Task 4 (app.go)
+type animState struct {
 	spinner   spinner
 	startTime time.Time
 	elapsed   time.Duration
 }
 
-func newAnimState() animState { //nolint:unused // used in Task 4 (app.go)
+func newAnimState() animState {
 	return animState{
 		spinner:   newSpinner(),
 		startTime: time.Now(),
 	}
 }
 
-func (a *animState) tickAnim() { //nolint:unused // used in Task 4 (app.go)
+func (a *animState) tickAnim() {
 	a.spinner.tick()
 }
 
-func (a *animState) tickTimer() { //nolint:unused // used in Task 4 (app.go)
+func (a *animState) tickTimer() {
 	a.elapsed = time.Since(a.startTime)
 }
 
-func (a *animState) uptime() string { //nolint:unused // used in Task 4 (app.go)
+func (a *animState) uptime() string {
 	d := a.elapsed
 	h := int(d.Hours())
 	m := int(d.Minutes()) % 60

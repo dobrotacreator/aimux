@@ -16,12 +16,13 @@ import (
 )
 
 type sessionsModel struct {
-	store    *db.Store
-	sessions []monitor.SessionStatus
-	cursor   int
-	width    int
-	height   int
-	loading  bool
+	store        *db.Store
+	sessions     []monitor.SessionStatus
+	cursor       int
+	width        int
+	height       int
+	loading      bool
+	spinnerFrame string
 }
 
 func newSessionsModel(store *db.Store) sessionsModel {

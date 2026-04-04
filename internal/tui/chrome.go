@@ -59,7 +59,7 @@ func renderHeader(width int, counts sessionCounts, uptime string) string {
 // Active tab: top+left+right border, raised background, primary text.
 // Inactive tabs: bottom border only, muted text.
 // Tab counts shown as accent numbers (hidden at width < 90).
-func renderTabBar(width int, activeIdx int, counts []int) string { //nolint:unused // used in Task 4 (app.go)
+func renderTabBar(width int, activeIdx int, counts []int) string {
 	tabNames := []string{"Sessions", "TODO", "Projects"}
 	border := lipgloss.NormalBorder()
 
@@ -124,7 +124,7 @@ func renderTabBar(width int, activeIdx int, counts []int) string { //nolint:unus
 
 // wrapContentPanel wraps content with left, right, and bottom borders (no top).
 // The tab bar provides the top edge.
-func wrapContentPanel(width int, content string) string { //nolint:unused // used in Task 4 (app.go)
+func wrapContentPanel(width int, content string) string {
 	return lipgloss.NewStyle().
 		BorderStyle(lipgloss.NormalBorder()).
 		BorderLeft(true).

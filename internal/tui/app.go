@@ -2,7 +2,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type tab int
@@ -44,6 +42,7 @@ type App struct {
 	quitting  bool
 	lastErr   string
 	showHelp  bool
+	anim      animState
 }
 
 func NewApp(store *db.Store) App {
@@ -52,12 +51,15 @@ func NewApp(store *db.Store) App {
 		sessions: newSessionsModel(store),
 		todos:    newTodosModel(store),
 		projects: newProjectsModel(store),
+		anim:     newAnimState(),
 	}
 }
 
 func (a App) Init() tea.Cmd {
 	return tea.Batch(
 		tickCmd(),
+		animTickCmd(),
+		timerTickCmd(),
 		a.sessions.loadSessions,
 		a.todos.loadTodos,
 		a.projects.loadProjects,
@@ -121,13 +123,22 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		a.width = msg.Width
 		a.height = msg.Height
-		contentHeight := max(1, msg.Height-4)
-		a.sessions.width = msg.Width
+		contentHeight := max(1, msg.Height-6)
+		subWidth := msg.Width - 2
+		a.sessions.width = subWidth
 		a.sessions.height = contentHeight
-		a.todos.width = msg.Width
+		a.todos.width = subWidth
 		a.todos.height = contentHeight
-		a.projects.width = msg.Width
+		a.projects.width = subWidth
 		a.projects.height = contentHeight
+
+	case animTickMsg:
+		a.anim.tickAnim()
+		return a, animTickCmd()
+
+	case timerTickMsg:
+		a.anim.tickTimer()
+		return a, timerTickCmd()
 
 	case tickMsg:
 		return a, tea.Batch(tickCmd(), a.sessions.loadSessions, a.todos.loadTodos, a.projects.loadProjects)
@@ -161,69 +172,75 @@ func (a App) View() string {
 
 	var b strings.Builder
 
-	// Tab bar
-	var tabs []string
-	for i, name := range tabNames {
-		if tab(i) == a.activeTab {
-			tabs = append(tabs, lipgloss.NewStyle().Bold(true).Foreground(colorPrimary).Padding(0, 2).Render(name))
-		} else {
-			tabs = append(tabs, lipgloss.NewStyle().Foreground(colorTextMuted).Padding(0, 2).Render(name))
-		}
-	}
-	tabBar := lipgloss.NewStyle().BorderBottom(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(colorBorder).Width(a.width).Render(lipgloss.JoinHorizontal(lipgloss.Top, tabs...))
-	b.WriteString(tabBar)
+	// Header
+	b.WriteString(renderHeader(a.width, a.sessionCounts(), a.anim.uptime()))
 	b.WriteString("\n")
 
-	// Active tab content
+	// Tab bar
+	b.WriteString(renderTabBar(a.width, int(a.activeTab), a.tabCounts()))
+	b.WriteString("\n")
+
+	// Content
+	var content string
 	if a.showHelp {
-		helpLines := []string{
-			"  Keyboard shortcuts:",
-			fmt.Sprintf("  %-12s %s", keys.Up.Help().Key, keys.Up.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Down.Help().Key, keys.Down.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Tab.Help().Key, keys.Tab.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Enter.Help().Key, keys.Enter.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Add.Help().Key, keys.Add.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Edit.Help().Key, keys.Edit.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Delete.Help().Key, keys.Delete.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Filter.Help().Key, keys.Filter.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Search.Help().Key, keys.Search.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Refresh.Help().Key, keys.Refresh.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Setup.Help().Key, keys.Setup.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.NewSession.Help().Key, keys.NewSession.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Priority.Help().Key, keys.Priority.Help().Desc),
-			fmt.Sprintf("  %-12s %s", keys.Help.Help().Key, "toggle help"),
-			fmt.Sprintf("  %-12s %s", keys.Quit.Help().Key, keys.Quit.Help().Desc),
-		}
-		b.WriteString(strings.Join(helpLines, "\n"))
+		content = "  Press ? to close help"
 	} else {
+		// Set spinner frame before rendering sessions
+		a.sessions.spinnerFrame = a.anim.spinner.frame()
+
 		switch a.activeTab {
 		case sessionsTab:
-			b.WriteString(a.sessions.View())
+			content = a.sessions.View()
 		case todosTab:
-			b.WriteString(a.todos.View())
+			content = a.todos.View()
 		case projectsTab:
-			b.WriteString(a.projects.View())
+			content = a.projects.View()
 		}
 	}
+	b.WriteString(wrapContentPanel(a.width, content))
+	b.WriteString("\n")
 
 	// Status bar
-	var statusText string
+	var statusHint string
 	switch a.activeTab {
 	case sessionsTab:
-		statusText = a.sessions.StatusHint()
+		statusHint = a.sessions.StatusHint()
 	case todosTab:
-		statusText = a.todos.StatusHint()
+		statusHint = a.todos.StatusHint()
 	case projectsTab:
-		statusText = a.projects.StatusHint()
+		statusHint = a.projects.StatusHint()
 	}
 	if a.lastErr != "" {
-		statusText = a.lastErr
+		statusHint = a.lastErr
 	}
-	statusBar := lipgloss.NewStyle().Background(colorBgRaised).Foreground(colorTextSecondary).Padding(0, 1).Width(a.width).Render(textMutedStyle.Render(statusText))
-	b.WriteString("\n")
-	b.WriteString(statusBar)
+	b.WriteString(renderStatusBar(a.width, statusHint, !a.showHelp))
 
 	return b.String()
+}
+
+// sessionCounts counts sessions by state.
+func (a App) sessionCounts() sessionCounts {
+	var counts sessionCounts
+	for _, s := range a.sessions.sessions {
+		switch s.State {
+		case "active", "tool_executing":
+			counts.active++
+		case "waiting_for_input":
+			counts.waiting++
+		default:
+			counts.stopped++
+		}
+	}
+	return counts
+}
+
+// tabCounts returns item counts for each tab.
+func (a App) tabCounts() []int {
+	return []int{
+		len(a.sessions.sessions),
+		len(a.todos.todos),
+		len(a.projects.projects),
+	}
 }
 
 // Run starts the TUI.
