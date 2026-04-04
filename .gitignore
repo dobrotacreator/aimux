@@ -3,3 +3,5 @@ aimux
 aimux-darwin-arm64
 aimux-linux-amd64
 *.db
+coverage.out
+*.test

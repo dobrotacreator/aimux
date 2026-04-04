@@ -170,3 +170,55 @@ func TestUpdateTodo(t *testing.T) {
 		t.Fatal("update did not apply")
 	}
 }
+
+func TestListTodosFilterBySearch(t *testing.T) {
+	store := openTestDB(t)
+
+	if _, err := store.CreateTodo(Todo{Text: "fix authentication bug", Priority: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "write documentation", Priority: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(Todo{Text: "fix authorization issue", Priority: "medium"}); err != nil {
+		t.Fatal(err)
+	}
+
+	search := "fix"
+	todos, err := store.ListTodos(TodoFilter{Search: &search})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 2 {
+		t.Fatalf("expected 2 todos matching 'fix', got %d", len(todos))
+	}
+}
+
+func TestMarkTodoDone(t *testing.T) {
+	store := openTestDB(t)
+
+	todo, _ := store.CreateTodo(Todo{Text: "task", Priority: "low"})
+	updated, err := store.MarkTodoDone(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Status != "done" {
+		t.Fatalf("expected 'done', got %q", updated.Status)
+	}
+}
+
+func TestMarkTodoDoneNotFound(t *testing.T) {
+	store := openTestDB(t)
+	_, err := store.MarkTodoDone(999)
+	if err == nil {
+		t.Fatal("expected error for nonexistent todo")
+	}
+}
+
+func TestDeleteTodoNotFound(t *testing.T) {
+	store := openTestDB(t)
+	err := store.DeleteTodo(999)
+	if err == nil {
+		t.Fatal("expected error for nonexistent todo")
+	}
+}

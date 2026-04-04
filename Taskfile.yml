@@ -41,14 +41,14 @@ tasks:
   lint:
     desc: Run golangci-lint
     cmds:
-      - golangci-lint ./...
+      - golangci-lint run ./...
 
   fmt:
     desc: Format code
     cmds:
       - golangci-lint fmt
 
-  setup:
+  init:
     desc: Install git hooks
     cmds:
       - lefthook install
