@@ -27,17 +27,31 @@ const (
 	todoFiltering
 )
 
-type filterItem struct {
-	label string
-	kind  string // "clear", "status", "tag"
-	key   string
-}
+type filterLevel int
+
+const (
+	filterLevelCategory filterLevel = iota
+	filterLevelValues
+)
+
+type filterCategory int
+
+const (
+	filterCatStatus filterCategory = iota
+	filterCatPriority
+	filterCatTags
+	filterCatClear
+)
 
 type filterBarState struct {
-	items    []filterItem
-	cursor   int
-	statuses map[string]bool
-	tags     map[string]bool
+	level      filterLevel
+	category   filterCategory
+	cursor     int
+	categories []filterCategory
+	values     []string
+	statuses   map[string]bool
+	priorities map[string]bool
+	tags       map[string]bool
 }
 
 type todosModel struct {
@@ -78,30 +92,25 @@ func (m todosModel) loadTodos() tea.Msg {
 }
 
 func (m *todosModel) initFilterBar() {
-	allTags, _ := m.store.ListTags()
-
-	items := []filterItem{{label: "x clear", kind: "clear"}}
-	for _, s := range []string{"todo", "in_progress", "done"} {
-		items = append(items, filterItem{label: s, kind: "status", key: s})
-	}
-	for _, t := range allTags {
-		items = append(items, filterItem{label: t, kind: "tag", key: t})
-	}
-
 	statuses := make(map[string]bool)
 	for _, s := range m.filter.Statuses {
 		statuses[s] = true
+	}
+	priorities := make(map[string]bool)
+	if m.filter.Priority != nil {
+		priorities[*m.filter.Priority] = true
 	}
 	tags := make(map[string]bool)
 	for _, t := range m.filter.Tags {
 		tags[t] = true
 	}
-
 	m.filterBar = filterBarState{
-		items:    items,
-		cursor:   0,
-		statuses: statuses,
-		tags:     tags,
+		level:      filterLevelCategory,
+		cursor:     0,
+		categories: []filterCategory{filterCatStatus, filterCatPriority, filterCatTags, filterCatClear},
+		statuses:   statuses,
+		priorities: priorities,
+		tags:       tags,
 	}
 }
 
@@ -166,6 +175,7 @@ func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 		case key.Matches(msg, keys.Esc):
 			if m.hasActiveFilters() {
 				m.filter.Statuses = nil
+				m.filter.Priority = nil
 				m.filter.Tags = nil
 				m.filter.Search = nil
 				m.cursor = 0
@@ -293,19 +303,109 @@ func (m todosModel) handleInputMode(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 }
 
 func (m todosModel) handleFilterBar(msg tea.KeyMsg) (todosModel, tea.Cmd) {
+	if m.filterBar.level == filterLevelCategory {
+		return m.handleFilterCategory(msg)
+	}
+	return m.handleFilterValues(msg)
+}
+
+func (m todosModel) handleFilterCategory(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 	switch {
 	case key.Matches(msg, keys.Esc):
 		m.mode = todoNormal
 		return m, nil
 
+	case key.Matches(msg, keys.Up):
+		if m.filterBar.cursor > 0 {
+			m.filterBar.cursor--
+		}
+
+	case key.Matches(msg, keys.Down):
+		if m.filterBar.cursor < len(m.filterBar.categories)-1 {
+			m.filterBar.cursor++
+		}
+
 	case key.Matches(msg, keys.Enter):
+		cat := m.filterBar.categories[m.filterBar.cursor]
+		if cat == filterCatClear {
+			m.filterBar.statuses = make(map[string]bool)
+			m.filterBar.priorities = make(map[string]bool)
+			m.filterBar.tags = make(map[string]bool)
+			m.filter.Statuses = nil
+			m.filter.Priority = nil
+			m.filter.Tags = nil
+			m.mode = todoNormal
+			m.cursor = 0
+			return m, m.loadTodos
+		}
+		m.filterBar.level = filterLevelValues
+		m.filterBar.category = cat
+		switch cat {
+		case filterCatStatus:
+			m.filterBar.values = []string{"todo", "in_progress", "done"}
+		case filterCatPriority:
+			m.filterBar.values = []string{"high", "medium", "low"}
+		case filterCatTags:
+			allTags, _ := m.store.ListTags()
+			m.filterBar.values = allTags
+		}
+		m.filterBar.cursor = 0
+	}
+	return m, nil
+}
+
+func (m todosModel) handleFilterValues(msg tea.KeyMsg) (todosModel, tea.Cmd) {
+	switch {
+	case key.Matches(msg, keys.Esc):
+		// Go back to category level, restore cursor to current category index
+		m.filterBar.level = filterLevelCategory
+		for i, c := range m.filterBar.categories {
+			if c == m.filterBar.category {
+				m.filterBar.cursor = i
+				break
+			}
+		}
+		return m, nil
+
+	case key.Matches(msg, keys.Up):
+		if m.filterBar.cursor > 0 {
+			m.filterBar.cursor--
+		}
+
+	case key.Matches(msg, keys.Down):
+		if m.filterBar.cursor < len(m.filterBar.values)-1 {
+			m.filterBar.cursor++
+		}
+
+	case key.Matches(msg, keys.Space):
+		if m.filterBar.cursor < len(m.filterBar.values) {
+			val := m.filterBar.values[m.filterBar.cursor]
+			switch m.filterBar.category {
+			case filterCatStatus:
+				m.filterBar.statuses[val] = !m.filterBar.statuses[val]
+			case filterCatPriority:
+				m.filterBar.priorities[val] = !m.filterBar.priorities[val]
+			case filterCatTags:
+				m.filterBar.tags[val] = !m.filterBar.tags[val]
+			}
+		}
+
+	case key.Matches(msg, keys.Enter):
+		// Apply filters from filterBar maps to m.filter
 		m.filter.Statuses = nil
-		m.filter.Tags = nil
 		for s, active := range m.filterBar.statuses {
 			if active {
 				m.filter.Statuses = append(m.filter.Statuses, s)
 			}
 		}
+		m.filter.Priority = nil
+		for p, active := range m.filterBar.priorities {
+			if active {
+				m.filter.Priority = &p
+				break // DB only supports single priority
+			}
+		}
+		m.filter.Tags = nil
 		for t, active := range m.filterBar.tags {
 			if active {
 				m.filter.Tags = append(m.filter.Tags, t)
@@ -314,30 +414,6 @@ func (m todosModel) handleFilterBar(msg tea.KeyMsg) (todosModel, tea.Cmd) {
 		m.mode = todoNormal
 		m.cursor = 0
 		return m, m.loadTodos
-
-	case key.Matches(msg, keys.TabNext):
-		if m.filterBar.cursor < len(m.filterBar.items)-1 {
-			m.filterBar.cursor++
-		}
-
-	case key.Matches(msg, keys.TabPrev):
-		if m.filterBar.cursor > 0 {
-			m.filterBar.cursor--
-		}
-
-	case key.Matches(msg, keys.Space):
-		if m.filterBar.cursor < len(m.filterBar.items) {
-			item := m.filterBar.items[m.filterBar.cursor]
-			switch item.kind {
-			case "clear":
-				m.filterBar.statuses = make(map[string]bool)
-				m.filterBar.tags = make(map[string]bool)
-			case "status":
-				m.filterBar.statuses[item.key] = !m.filterBar.statuses[item.key]
-			case "tag":
-				m.filterBar.tags[item.key] = !m.filterBar.tags[item.key]
-			}
-		}
 	}
 	return m, nil
 }
@@ -375,9 +451,7 @@ func (m todosModel) deleteCurrent() (todosModel, tea.Cmd) {
 func (m todosModel) StatusHint() string {
 	switch m.mode {
 	case todoFiltering:
-		// Level detection: cursor==0 means top-level "x clear" item — that's level 1.
-		// Once user navigates to status/tag items, they're in level 2 with toggle.
-		if m.filterBar.cursor == 0 {
+		if m.filterBar.level == filterLevelCategory {
 			return "↑↓ select · ⏎ open · esc cancel"
 		}
 		return "↑↓ select · space toggle · ⏎ apply · esc back"
@@ -400,7 +474,7 @@ func (m todosModel) StatusHint() string {
 }
 
 func (m todosModel) hasActiveFilters() bool {
-	return len(m.filter.Statuses) > 0 || m.filter.Search != nil || len(m.filter.Tags) > 0
+	return len(m.filter.Statuses) > 0 || m.filter.Priority != nil || m.filter.Search != nil || len(m.filter.Tags) > 0
 }
 
 func (m todosModel) View() string {
@@ -422,6 +496,9 @@ func (m todosModel) View() string {
 				styled = append(styled, primaryStyle.Render(s))
 			}
 			parts = append(parts, strings.Join(styled, textMutedStyle.Render(", ")))
+		}
+		if m.filter.Priority != nil {
+			parts = append(parts, warningStyle.Render(*m.filter.Priority))
 		}
 		if m.filter.Search != nil {
 			parts = append(parts, textMutedStyle.Render(fmt.Sprintf("search: %q", *m.filter.Search)))
@@ -446,42 +523,10 @@ func (m todosModel) View() string {
 	b.WriteString("  " + filterLabel + strings.Repeat(" ", gap) + countLabel)
 	b.WriteString("\n")
 
-	// --- Filter bar (kept as-is for Task 8) ---
+	// --- Cascading filter bar ---
 	if m.mode == todoFiltering {
-		b.WriteString("  ")
-		for i, item := range m.filterBar.items {
-			active := false
-			switch item.kind {
-			case "status":
-				active = m.filterBar.statuses[item.key]
-			case "tag":
-				active = m.filterBar.tags[item.key]
-			}
-
-			prefix := " "
-			if active {
-				prefix = "*"
-			}
-			if item.kind == "clear" {
-				prefix = "x"
-			}
-
-			label := fmt.Sprintf("[%s %s]", prefix, item.label)
-
-			if i == m.filterBar.cursor {
-				label = primaryStyle.Bold(true).Render(label)
-			}
-
-			b.WriteString(label + " ")
-
-			// Add "Tags:" separator before first tag item
-			if item.kind == "status" && i+1 < len(m.filterBar.items) && m.filterBar.items[i+1].kind == "tag" {
-				b.WriteString(" Tags: ")
-			}
-		}
+		b.WriteString(m.viewFilterBar())
 		b.WriteString("\n")
-		b.WriteString(textMutedStyle.Render("  ←/→ select | Space toggle | Enter apply | Esc cancel"))
-		b.WriteString("\n\n")
 	}
 
 	// --- Input card ---
@@ -584,6 +629,154 @@ func (m todosModel) View() string {
 	}
 
 	return b.String()
+}
+
+// filterCategoryName returns the display name for a filter category.
+func filterCategoryName(c filterCategory) string {
+	switch c {
+	case filterCatStatus:
+		return "Status"
+	case filterCatPriority:
+		return "Priority"
+	case filterCatTags:
+		return "Tags"
+	case filterCatClear:
+		return "Clear all filters"
+	default:
+		return ""
+	}
+}
+
+// filterCategoryPreview returns a short preview of active values for a category.
+func (m todosModel) filterCategoryPreview(c filterCategory) string {
+	switch c {
+	case filterCatStatus:
+		var active []string
+		for _, s := range []string{"todo", "in_progress", "done"} {
+			if m.filterBar.statuses[s] {
+				active = append(active, s)
+			}
+		}
+		if len(active) == 0 {
+			return "all"
+		}
+		return strings.Join(active, ", ")
+	case filterCatPriority:
+		var active []string
+		for _, p := range []string{"high", "medium", "low"} {
+			if m.filterBar.priorities[p] {
+				active = append(active, p)
+			}
+		}
+		if len(active) == 0 {
+			return "all"
+		}
+		return strings.Join(active, ", ")
+	case filterCatTags:
+		count := 0
+		for _, active := range m.filterBar.tags {
+			if active {
+				count++
+			}
+		}
+		if count == 0 {
+			return "all"
+		}
+		return fmt.Sprintf("%d selected", count)
+	default:
+		return ""
+	}
+}
+
+// viewFilterBar renders the cascading filter card.
+func (m todosModel) viewFilterBar() string {
+	cardW := min(m.width-4, 50)
+	if cardW < 30 {
+		cardW = 30
+	}
+
+	var content strings.Builder
+
+	if m.filterBar.level == filterLevelCategory {
+		content.WriteString(textDimStyle.Render("FILTER BY"))
+		content.WriteString("\n")
+
+		for i, cat := range m.filterBar.categories {
+			name := filterCategoryName(cat)
+			preview := m.filterCategoryPreview(cat)
+
+			var line string
+			if cat == filterCatClear {
+				line = "  \u2715 " + errorStyle.Render(name)
+			} else {
+				nameW := 12
+				label := fmt.Sprintf("%-*s", nameW, name)
+				line = "  " + label + textDimStyle.Render(truncate(preview, cardW-nameW-6))
+			}
+
+			if i == m.filterBar.cursor {
+				// Replace leading spaces with pointer
+				line = selectedRowStyle.Width(cardW - 4).Render("\u25b8" + line[1:])
+			}
+
+			content.WriteString(line)
+			if i < len(m.filterBar.categories)-1 {
+				content.WriteString("\n")
+			}
+		}
+	} else {
+		// Values level — breadcrumb header
+		catName := filterCategoryName(m.filterBar.category)
+		var catStyle lipgloss.Style
+		if m.filterBar.category == filterCatTags {
+			catStyle = accentStyle
+		} else {
+			catStyle = primaryStyle
+		}
+		content.WriteString(textDimStyle.Render("FILTER BY") + textDimStyle.Render(" \u203a ") + catStyle.Render(catName))
+		content.WriteString("\n")
+
+		toggleMap := m.filterBar.statuses
+		switch m.filterBar.category {
+		case filterCatPriority:
+			toggleMap = m.filterBar.priorities
+		case filterCatTags:
+			toggleMap = m.filterBar.tags
+		}
+
+		for i, val := range m.filterBar.values {
+			active := toggleMap[val]
+
+			var icon, label string
+			if active {
+				icon = catStyle.Render("\u25cf")
+				label = textSecondaryStyle.Render(val)
+			} else {
+				icon = textDimStyle.Render("\u25cb")
+				label = textMutedStyle.Render(val)
+			}
+
+			line := fmt.Sprintf("  %s %s", icon, label)
+			if i == m.filterBar.cursor {
+				line = selectedRowStyle.Width(cardW - 4).Render(line)
+			}
+
+			content.WriteString(line)
+			if i < len(m.filterBar.values)-1 {
+				content.WriteString("\n")
+			}
+		}
+	}
+
+	card := lipgloss.NewStyle().
+		Background(colorBgDetail).
+		BorderStyle(lipgloss.RoundedBorder()).
+		BorderForeground(colorBorder).
+		Padding(1, 2).
+		Width(cardW).
+		Render(content.String())
+
+	return lipgloss.NewStyle().Width(m.width).Align(lipgloss.Center).Render(card)
 }
 
 // viewInputCard renders a styled card for add/edit/search input.
