@@ -115,10 +115,6 @@ func (s *Store) migrate() error {
 		return fmt.Errorf("create todo_tags index: %w", err)
 	}
 
-	// Drop legacy tags JSON column if it exists (was migrated to tags+todo_tags)
-	// SQLite 3.35.0+ supports ALTER TABLE DROP COLUMN
-	_, _ = tx.Exec(`ALTER TABLE todos DROP COLUMN tags`)
-
 	return tx.Commit()
 }
 
