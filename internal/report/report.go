@@ -12,8 +12,9 @@ import (
 )
 
 type Event struct {
-	Type     string // "tool_use", "notification", "stop"
-	ToolName string // only for tool_use
+	Type     string            // "tool_use", "notification", "stop"
+	ToolName string            // only for tool_use
+	Tasks    *status.TasksInfo // set when tool is TodoWrite
 }
 
 // WriteStatus updates the status file for a session.
@@ -52,6 +53,11 @@ func WriteStatus(dir, sessionName string, e Event) error {
 		if e.Type != "" {
 			return fmt.Errorf("unknown event type: %q", e.Type)
 		}
+	}
+
+	// Merge task data when present (from TodoWrite hook events)
+	if e.Tasks != nil {
+		s.Tasks = e.Tasks
 	}
 
 	// Atomic write: write to temp, then rename

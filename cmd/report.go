@@ -15,8 +15,20 @@ import (
 
 // hookInput is the JSON that Claude Code pipes to hook commands via stdin.
 type hookInput struct {
-	SessionID string `json:"session_id"`
-	ToolName  string `json:"tool_name"`
+	SessionID string        `json:"session_id"`
+	ToolName  string        `json:"tool_name"`
+	ToolInput hookToolInput `json:"tool_input"`
+}
+
+// hookToolInput captures the tool_input payload from Claude Code hooks.
+// For TodoWrite, it contains a todos array.
+type hookToolInput struct {
+	Todos []hookTodo `json:"todos"`
+}
+
+type hookTodo struct {
+	Content string `json:"content"`
+	Status  string `json:"status"` // "pending", "in_progress", "completed"
 }
 
 var reportCmd = &cobra.Command{
@@ -57,11 +69,38 @@ var reportCmd = &cobra.Command{
 			return fmt.Errorf("cannot determine session: not inside tmux and no session_id in hook input")
 		}
 
-		return report.WriteStatus(statusDir, sessionName, report.Event{
+		ev := report.Event{
 			Type:     event,
 			ToolName: toolName,
-		})
+		}
+
+		// Parse task data from TodoWrite tool input
+		if toolName == "TodoWrite" && len(input.ToolInput.Todos) > 0 {
+			ev.Tasks = buildTasksInfo(input.ToolInput.Todos)
+		}
+
+		return report.WriteStatus(statusDir, sessionName, ev)
 	},
+}
+
+// buildTasksInfo converts Claude Code's TodoWrite todos into a TasksInfo summary.
+func buildTasksInfo(todos []hookTodo) *status.TasksInfo {
+	info := &status.TasksInfo{Total: len(todos)}
+	for _, t := range todos {
+		switch t.Status {
+		case "completed":
+			info.Completed++
+		case "in_progress":
+			info.InProgress++
+		default:
+			info.Pending++
+		}
+		info.Items = append(info.Items, status.TaskItem{
+			Subject: t.Content,
+			Status:  t.Status,
+		})
+	}
+	return info
 }
 
 func init() {
