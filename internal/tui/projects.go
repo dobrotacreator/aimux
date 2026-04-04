@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	"aimux/internal/db"
+	"aimux/internal/status"
 
 	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -25,6 +27,15 @@ const (
 	projectSetupPrompt
 )
 
+const (
+	formName = iota
+	formType
+	formContainer
+	formWorkDir
+	formStatusDir
+	formFieldCount
+)
+
 type projectsModel struct {
 	store       *db.Store
 	projects    []db.Project
@@ -33,10 +44,32 @@ type projectsModel struct {
 	height      int
 	mode        projectMode
 	confirmName string
+	form        [formFieldCount]textinput.Model
+	focusIndex  int
+	formErr     string
+	newProject  *db.Project
 }
 
 func newProjectsModel(store *db.Store) projectsModel {
 	return projectsModel{store: store}
+}
+
+func (m *projectsModel) initForm() {
+	for i := range m.form {
+		m.form[i] = textinput.New()
+		m.form[i].CharLimit = 200
+	}
+	m.form[formName].Placeholder = "Project name (required)"
+	m.form[formType].Placeholder = "docker"
+	m.form[formType].SetValue("docker")
+	m.form[formContainer].Placeholder = "Container name or ID"
+	m.form[formWorkDir].Placeholder = "/workspace"
+	m.form[formWorkDir].SetValue("/workspace")
+	m.form[formStatusDir].Placeholder = status.DefaultStatusDir
+	m.form[formStatusDir].SetValue(status.DefaultStatusDir)
+	m.focusIndex = 0
+	m.form[formName].Focus()
+	m.formErr = ""
 }
 
 func (m projectsModel) isInputMode() bool {
@@ -64,6 +97,12 @@ func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 		if m.mode == projectConfirming {
 			return m.handleConfirm(msg)
 		}
+		if m.mode == projectAdding {
+			return m.handleForm(msg)
+		}
+		if m.mode == projectSetupPrompt {
+			return m.handleSetupPrompt(msg)
+		}
 
 		switch {
 		case key.Matches(msg, keys.Up):
@@ -75,7 +114,9 @@ func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 				m.cursor++
 			}
 		case key.Matches(msg, keys.Add):
-			// Form implementation in Task 3
+			m.mode = projectAdding
+			m.initForm()
+			return m, textinput.Blink
 		case key.Matches(msg, keys.Delete):
 			if m.cursor < len(m.projects) {
 				m.confirmName = m.projects[m.cursor].Name
@@ -103,6 +144,140 @@ func (m projectsModel) handleConfirm(msg tea.KeyMsg) (projectsModel, tea.Cmd) {
 	case "n", "N", "esc":
 		m.mode = projectNormal
 		m.confirmName = ""
+	}
+	return m, nil
+}
+
+func (m projectsModel) handleForm(msg tea.KeyMsg) (projectsModel, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.mode = projectNormal
+		m.formErr = ""
+		return m, nil
+
+	case "tab", "shift+tab":
+		// Toggle type value when leaving the Type field
+		if m.focusIndex == formType {
+			if m.form[formType].Value() == "docker" {
+				m.form[formType].SetValue("local")
+			} else {
+				m.form[formType].SetValue("docker")
+			}
+		}
+
+		// Advance focus
+		if msg.String() == "tab" {
+			m.focusIndex = (m.focusIndex + 1) % formFieldCount
+		} else {
+			m.focusIndex = (m.focusIndex - 1 + formFieldCount) % formFieldCount
+		}
+
+		// Skip Container when type is local
+		if m.focusIndex == formContainer && m.form[formType].Value() == "local" {
+			if msg.String() == "tab" {
+				m.focusIndex = formWorkDir
+			} else {
+				m.focusIndex = formType
+			}
+		}
+
+		// Update focus state
+		for i := range m.form {
+			if i == m.focusIndex {
+				m.form[i].Focus()
+			} else {
+				m.form[i].Blur()
+			}
+		}
+		return m, textinput.Blink
+
+	case "enter":
+		return m.submitForm()
+	}
+
+	var cmd tea.Cmd
+	m.form[m.focusIndex], cmd = m.form[m.focusIndex].Update(msg)
+	return m, cmd
+}
+
+func (m projectsModel) submitForm() (projectsModel, tea.Cmd) {
+	name := strings.TrimSpace(m.form[formName].Value())
+	ptype := strings.TrimSpace(m.form[formType].Value())
+	container := strings.TrimSpace(m.form[formContainer].Value())
+	workDir := strings.TrimSpace(m.form[formWorkDir].Value())
+	statusDir := strings.TrimSpace(m.form[formStatusDir].Value())
+
+	if name == "" {
+		m.formErr = "Name is required"
+		return m, nil
+	}
+	if ptype != "docker" && ptype != "local" {
+		m.formErr = "Type must be docker or local"
+		return m, nil
+	}
+	if ptype == "docker" && container == "" {
+		m.formErr = "Container is required for docker projects"
+		return m, nil
+	}
+	if workDir == "" {
+		workDir = "/workspace"
+	}
+	if statusDir == "" {
+		statusDir = status.DefaultStatusDir
+	}
+
+	p := db.Project{
+		Name:      name,
+		Type:      ptype,
+		WorkDir:   workDir,
+		StatusDir: statusDir,
+	}
+	if container != "" {
+		p.ContainerID = &container
+	}
+
+	created, err := m.store.CreateProject(p)
+	if err != nil {
+		m.formErr = err.Error()
+		return m, nil
+	}
+
+	m.formErr = ""
+
+	if created.Type == "docker" && created.ContainerID != nil {
+		m.mode = projectSetupPrompt
+		m.newProject = &created
+		return m, nil
+	}
+
+	m.mode = projectNormal
+	return m, m.loadProjects
+}
+
+func (m projectsModel) handleSetupPrompt(msg tea.KeyMsg) (projectsModel, tea.Cmd) {
+	switch msg.String() {
+	case "y", "Y":
+		m.mode = projectNormal
+		if m.newProject == nil || m.newProject.ContainerID == nil {
+			return m, m.loadProjects
+		}
+		container := *m.newProject.ContainerID
+		m.newProject = nil
+		exe, err := os.Executable()
+		if err != nil {
+			return m, func() tea.Msg { return errMsg{err} }
+		}
+		c := exec.Command(exe, "setup", container)
+		return m, tea.ExecProcess(c, func(err error) tea.Msg {
+			if err != nil {
+				return errMsg{fmt.Errorf("setup failed: %w", err)}
+			}
+			return tickMsg{}
+		})
+	case "n", "N", "esc":
+		m.mode = projectNormal
+		m.newProject = nil
+		return m, m.loadProjects
 	}
 	return m, nil
 }
@@ -159,8 +334,40 @@ func (m projectsModel) View() string {
 		b.WriteString("\n\n")
 	}
 
+	// Add form
+	if m.mode == projectAdding {
+		b.WriteString("\n  Add Project\n")
+		b.WriteString("  " + strings.Repeat("─", max(1, m.width-4)) + "\n")
+		labels := []string{"Name:", "Type:", "Container:", "Work Dir:", "Status Dir:"}
+		for i, label := range labels {
+			if i == formContainer && m.form[formType].Value() == "local" {
+				continue
+			}
+			prefix := "  "
+			if i == m.focusIndex {
+				prefix = "> "
+			}
+			fmt.Fprintf(&b, "  %s%-12s %s\n", prefix, label, m.form[i].View())
+		}
+		if m.formErr != "" {
+			fmt.Fprintf(&b, "\n  %s\n", lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(m.formErr))
+		}
+		b.WriteString("\n  Tab: next field | Enter: save | Esc: cancel\n")
+		return b.String()
+	}
+
+	// Setup prompt after creation
+	if m.mode == projectSetupPrompt && m.newProject != nil {
+		ctr := ""
+		if m.newProject.ContainerID != nil {
+			ctr = *m.newProject.ContainerID
+		}
+		fmt.Fprintf(&b, "\n  Project %q created. Run setup for container %q? (y/n)\n", m.newProject.Name, ctr)
+		return b.String()
+	}
+
 	if len(m.projects) == 0 {
-		b.WriteString("\n  No projects registered. Use 'aimux project add' to add one.\n")
+		b.WriteString("\n  No projects. Press 'a' to add one.\n")
 		return b.String()
 	}
 
