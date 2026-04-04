@@ -37,7 +37,7 @@ var (
 				BorderStyle(lipgloss.ThickBorder()).
 				BorderForeground(colorPrimary)
 
-	headerStyle = lipgloss.NewStyle(). //nolint:unused // design system
+	headerStyle = lipgloss.NewStyle().
 			Foreground(colorTextDim)
 
 	textPrimaryStyle   = lipgloss.NewStyle().Foreground(colorTextPrimary)

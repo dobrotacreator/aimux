@@ -13,6 +13,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 type sessionsModel struct {
@@ -108,33 +109,37 @@ func (m sessionsModel) attachSelected() tea.Cmd {
 }
 
 func (m sessionsModel) StatusHint() string {
-	return "↑↓ navigate | Enter attach | r refresh | ? help"
+	return "↑↓ navigate · ⏎ attach · r refresh"
 }
 
 func (m sessionsModel) View() string {
 	if m.loading && len(m.sessions) == 0 {
-		return "\n  Loading sessions...\n"
+		return textMutedStyle.Render("\n  ⠋ Loading sessions...\n")
 	}
 	if len(m.sessions) == 0 {
-		return "\n  No active sessions.\n  Register projects: aimux project add --name <name> --type docker --container <id>\n"
+		return m.viewEmpty()
 	}
 
 	var b strings.Builder
 
-	// Calculate column widths based on terminal width
-	projW := max(8, m.width*20/100)
-	sessW := max(8, m.width*18/100)
-	stateW := max(10, m.width*22/100)
+	// Proportional column widths: 18% | 16% | 18% | 16% | remaining
+	projW := max(8, m.width*18/100)
+	sessW := max(8, m.width*16/100)
+	stateW := max(8, m.width*18/100)
+	tasksW := max(8, m.width*16/100)
 
-	// Header
-	header := fmt.Sprintf("  %-*s %-*s %-*s %s", projW, "PROJECT", sessW, "SESSION", stateW, "STATE", "LAST ACTION")
-	b.WriteString(textPrimaryStyle.Bold(true).Render(header))
-	b.WriteString("\n")
-	b.WriteString(strings.Repeat("─", m.width))
+	// Column headers
+	header := fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
+		projW, "PROJECT", sessW, "SESSION", stateW, "STATE", tasksW, "TASKS", "LAST ACTION")
+	b.WriteString(headerStyle.Render(header))
 	b.WriteString("\n")
 
-	// Rows
-	visible := m.height - 4 // header + separator + bottom panel space
+	// Calculate visible rows — reserve space for detail card
+	detailRows := 0
+	if m.height >= 20 {
+		detailRows = 10 // detail card space
+	}
+	visible := m.height - 2 - detailRows // header + separator row
 	if visible < 1 {
 		visible = 1
 	}
@@ -147,19 +152,39 @@ func (m sessionsModel) View() string {
 	for i := start; i < len(m.sessions) && i < start+visible; i++ {
 		s := m.sessions[i]
 
-		icon := stateIcon(s.State)
-		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %-*s", icon, stateW-2, s.State))
+		// State icon: spinner for active, static for others
+		var icon string
+		if s.State == "active" {
+			icon = m.spinnerFrame
+		} else {
+			icon = stateIcon(s.State)
+		}
+		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %s", icon, s.State))
+		stateCell := fmt.Sprintf("%-*s", stateW, stateText)
 
+		// Tasks: mini-bar + count
+		tasksCell := textDimStyle.Render(fmt.Sprintf("%-*s", tasksW, "—"))
+		if s.Tasks != nil && s.Tasks.Total > 0 {
+			barW := max(3, tasksW-7) // leave room for " N/M"
+			bar := renderMiniBar(s, barW)
+			count := fmt.Sprintf(" %d/%d", s.Tasks.Completed, s.Tasks.Total)
+			tasksCell = bar + textMutedStyle.Render(count)
+		}
+
+		// Last action
+		actionW := max(5, m.width-projW-sessW-stateW-tasksW-6) // 6 for padding/gaps
 		lastAction := s.LastAction
 		if lastAction == "" {
 			lastAction = "—"
 		}
-		lastAction = truncate(lastAction, 30)
+		lastAction = truncate(lastAction, actionW)
 
 		projName := truncate(s.ProjectName, projW)
 		sessName := truncate(s.SessionName, sessW)
-		line := fmt.Sprintf("  %-*s %-*s %s  %s",
-			projW, projName, sessW, sessName, stateText, lastAction)
+
+		line := fmt.Sprintf("  %-*s %-*s %s %-*s %s",
+			projW, projName, sessW, sessName, stateCell, tasksW, tasksCell,
+			textMutedStyle.Render(lastAction))
 
 		if i == m.cursor {
 			line = selectedRowStyle.Width(m.width).Render(line)
@@ -169,37 +194,126 @@ func (m sessionsModel) View() string {
 		b.WriteString("\n")
 	}
 
-	// Bottom panel: task preview for selected session
-	if m.cursor < len(m.sessions) {
-		s := m.sessions[m.cursor]
+	// Detail card for selected session (when height allows)
+	if m.height >= 20 && m.cursor < len(m.sessions) {
 		b.WriteString("\n")
-		b.WriteString(strings.Repeat("─", m.width))
-		b.WriteString("\n")
-
-		if s.Tasks != nil && s.Tasks.Total > 0 {
-			fmt.Fprintf(&b, "  Tasks: %d/%d done\n", s.Tasks.Completed, s.Tasks.Total)
-			shown := 0
-			for _, item := range s.Tasks.Items {
-				if shown >= 3 {
-					break
-				}
-				var icon string
-				switch item.Status {
-				case "completed":
-					icon = "x"
-				case "in_progress":
-					icon = ">"
-				default:
-					icon = " "
-				}
-				subjectWidth := max(10, m.width-8) // account for "  [x] " prefix
-				fmt.Fprintf(&b, "  [%s] %s\n", icon, truncate(item.Subject, subjectWidth))
-				shown++
-			}
-		} else {
-			b.WriteString("  No task info available\n")
-		}
+		b.WriteString(m.viewDetailCard(m.sessions[m.cursor]))
 	}
 
 	return b.String()
+}
+
+// viewEmpty renders the empty state with a centered message.
+func (m sessionsModel) viewEmpty() string {
+	icon := textDimStyle.Render("○")
+	title := textPrimaryStyle.Render("No active sessions")
+	hint := textMutedStyle.Render("Go to Projects tab and press n to start one")
+
+	content := fmt.Sprintf("\n\n\n%s\n\n%s\n\n%s\n", icon, title, hint)
+
+	return lipgloss.NewStyle().
+		Width(m.width).
+		Align(lipgloss.Center).
+		Render(content)
+}
+
+// renderMiniBar renders a proportional bar of block characters for task progress.
+func renderMiniBar(s monitor.SessionStatus, maxW int) string {
+	if s.Tasks == nil || s.Tasks.Total == 0 || maxW <= 0 {
+		return ""
+	}
+
+	total := s.Tasks.Total
+	doneW := s.Tasks.Completed * maxW / total
+	progW := s.Tasks.InProgress * maxW / total
+	pendW := maxW - doneW - progW
+
+	if pendW < 0 {
+		pendW = 0
+	}
+
+	var b strings.Builder
+	if doneW > 0 {
+		b.WriteString(successStyle.Render(strings.Repeat("█", doneW)))
+	}
+	if progW > 0 {
+		b.WriteString(primaryStyle.Render(strings.Repeat("█", progW)))
+	}
+	if pendW > 0 {
+		b.WriteString(textDimStyle.Render(strings.Repeat("░", pendW)))
+	}
+	return b.String()
+}
+
+// viewDetailCard renders a detail panel for the selected session.
+func (m sessionsModel) viewDetailCard(s monitor.SessionStatus) string {
+	cardW := m.width - 2
+	if cardW < 20 {
+		cardW = 20
+	}
+
+	var b strings.Builder
+
+	// Header: "project / session" + state icon
+	var icon string
+	if s.State == "active" {
+		icon = m.spinnerFrame
+	} else {
+		icon = stateIcon(s.State)
+	}
+	headerText := primaryStyle.Bold(true).Render(s.ProjectName+" / "+s.SessionName) +
+		"  " + stateStyle(s.State).Render(icon+" "+s.State)
+	b.WriteString("  " + headerText + "\n")
+
+	if s.Tasks != nil && s.Tasks.Total > 0 {
+		// Progress bar
+		barW := max(10, cardW-20)
+		doneW := s.Tasks.Completed * barW / s.Tasks.Total
+		emptyW := barW - doneW
+		if emptyW < 0 {
+			emptyW = 0
+		}
+		bar := primaryStyle.Render(strings.Repeat("█", doneW)) +
+			textDimStyle.Render(strings.Repeat("░", emptyW))
+		progress := textMutedStyle.Render(fmt.Sprintf("  %d/%d", s.Tasks.Completed, s.Tasks.Total))
+		b.WriteString("  " + bar + progress + "\n\n")
+
+		// Task list (up to 5 items)
+		shown := 0
+		subjectW := max(10, cardW-8)
+		for _, item := range s.Tasks.Items {
+			if shown >= 5 {
+				break
+			}
+			icon := taskIcon(item.Status)
+			var line string
+			switch item.Status {
+			case "completed":
+				line = "  " + successStyle.Render(icon) + " " +
+					textMutedStyle.Render(truncate(item.Subject, subjectW))
+			case "in_progress":
+				line = "  " + primaryStyle.Render(icon) + " " +
+					textPrimaryStyle.Render(truncate(item.Subject, subjectW))
+			default:
+				line = "  " + textDimStyle.Render(icon) + " " +
+					textDimStyle.Render(truncate(item.Subject, subjectW))
+			}
+			b.WriteString(line + "\n")
+			shown++
+		}
+	} else {
+		b.WriteString("  " + textMutedStyle.Render("No task info available") + "\n")
+	}
+
+	return lipgloss.NewStyle().
+		Background(colorBgDetail).
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderForeground(colorBorder).
+		BorderTop(true).
+		BorderBottom(false).
+		BorderLeft(false).
+		BorderRight(false).
+		Width(cardW).
+		Padding(1, 0).
+		Render(b.String())
 }
