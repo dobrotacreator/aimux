@@ -38,7 +38,8 @@ var defaultHooks = hooksConfig{
 }
 
 // Container sets up aimux inside a Docker container.
-func Container(container string) error {
+// workDir is the project working directory inside the container where .claude/ will be created.
+func Container(container, workDir string) error {
 	fmt.Printf("Setting up container %q...\n", container)
 
 	// 1. Check container is running
@@ -72,9 +73,9 @@ func Container(container string) error {
 	}
 	fmt.Println("done")
 
-	// 4. Configure Claude Code hooks
+	// 4. Configure Claude Code hooks (project-level, in workDir/.claude/)
 	fmt.Print("  Configuring hooks... ")
-	if err := configureHooksInContainer(container); err != nil {
+	if err := configureHooksInContainer(container, workDir); err != nil {
 		return fmt.Errorf("configure hooks: %w", err)
 	}
 	fmt.Println("done")
@@ -89,7 +90,8 @@ func Container(container string) error {
 }
 
 // Local sets up aimux on the local machine.
-func Local() error {
+// workDir is the project working directory where .claude/ will be created.
+func Local(workDir string) error {
 	fmt.Println("Setting up local environment...")
 
 	// 1. Check tmux
@@ -99,9 +101,9 @@ func Local() error {
 	}
 	fmt.Println("found")
 
-	// 2. Configure hooks
+	// 2. Configure hooks (project-level, in workDir/.claude/)
 	fmt.Print("  Configuring hooks... ")
-	if err := configureHooksLocal(); err != nil {
+	if err := configureHooksLocal(workDir); err != nil {
 		return fmt.Errorf("configure hooks: %w", err)
 	}
 	fmt.Println("done")
@@ -138,29 +140,18 @@ func findLinuxBinary() (string, error) {
 	return "", fmt.Errorf("linux binary not found in %s — build it with 'task build-linux'", dir)
 }
 
-func configureHooksInContainer(container string) error {
+func configureHooksInContainer(container, workDir string) error {
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")
 
-	// Detect home directory inside container
-	homeDir, err := docker.Exec(container, "sh", "-c", "echo $HOME")
-	if err != nil {
-		fmt.Printf("\n  Warning: could not detect home directory, using /root\n")
-		homeDir = "/root"
-	}
-	homeDir = strings.TrimSpace(homeDir)
-	// Validate the returned home directory
-	if !filepath.IsAbs(homeDir) || strings.Contains(homeDir, "..") {
-		return fmt.Errorf("container returned invalid home directory: %q", homeDir)
-	}
-
-	claudeDir := homeDir + "/.claude"
+	// Write hooks to project-level .claude/ directory (not global $HOME/.claude/)
+	claudeDir := workDir + "/.claude"
 
 	// Ensure .claude directory exists
 	if _, err := docker.Exec(container, "mkdir", "-p", claudeDir); err != nil {
 		return fmt.Errorf("create .claude dir: %w", err)
 	}
 
-	// Read existing settings if any
+	// Read existing project settings if any
 	existing, _ := docker.ReadFile(container, claudeDir+"/settings.json")
 	merged, err := mergeSettings(existing, hooksJSON)
 	if err != nil {
@@ -175,15 +166,12 @@ func configureHooksInContainer(container string) error {
 	return nil
 }
 
-func configureHooksLocal() error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("cannot determine home directory: %w", err)
-	}
-	settingsPath := filepath.Join(home, ".claude", "settings.json")
+func configureHooksLocal(workDir string) error {
+	claudeDir := filepath.Join(workDir, ".claude")
+	settingsPath := filepath.Join(claudeDir, "settings.json")
 
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		return fmt.Errorf("create settings dir: %w", err)
+	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
+		return fmt.Errorf("create .claude dir: %w", err)
 	}
 
 	hooksJSON, _ := json.MarshalIndent(defaultHooks, "", "  ")

@@ -264,12 +264,13 @@ func (m projectsModel) handleSetupPrompt(msg tea.KeyMsg) (projectsModel, tea.Cmd
 			return m, m.loadProjects
 		}
 		container := *m.newProject.ContainerID
+		workDir := m.newProject.WorkDir
 		m.newProject = nil
 		exe, err := os.Executable()
 		if err != nil {
 			return m, func() tea.Msg { return errMsg{err} }
 		}
-		c := exec.Command(exe, "setup", container)
+		c := exec.Command(exe, "setup", "--work-dir", workDir, container)
 		return m, tea.ExecProcess(c, func(err error) tea.Msg {
 			if err != nil {
 				return errMsg{fmt.Errorf("setup failed: %w", err)}
@@ -298,7 +299,7 @@ func (m projectsModel) runSetup() (projectsModel, tea.Cmd) {
 	if err != nil {
 		return m, func() tea.Msg { return errMsg{err} }
 	}
-	c := exec.Command(exe, "setup", *p.ContainerID)
+	c := exec.Command(exe, "setup", "--work-dir", p.WorkDir, *p.ContainerID)
 	return m, tea.ExecProcess(c, func(err error) tea.Msg {
 		if err != nil {
 			return errMsg{err}

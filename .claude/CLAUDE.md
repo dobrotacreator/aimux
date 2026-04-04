@@ -20,7 +20,7 @@ Pre-commit hooks (lefthook): golangci-lint auto-runs on staged .go files.
 - `internal/docker/` — Docker CLI wrapper. All exec calls have 10s timeout (`ExecContext`). Container names validated against Docker regex. `ExecStdin` for safe data piping.
 - `internal/monitor/` — Polls session status files. `PollAll(ctx, projects)` accepts context for cancellation.
 - `internal/report/` — Atomic write of session status JSON (write → fsync → rename). Session names sanitized against path traversal.
-- `internal/setup/` — Container/local provisioning. Detects `$HOME` inside container. Uses `docker exec -i ... tee` for safe file writing (no shell injection).
+- `internal/setup/` — Container/local provisioning. Writes hooks to project-level `<workDir>/.claude/settings.json` (not global `$HOME/.claude/`). Uses `docker exec -i ... tee` for safe file writing (no shell injection).
 
 ## Code Conventions
 
