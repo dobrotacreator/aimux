@@ -150,6 +150,20 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case infoMsg:
 		a.lastErr = msg.text
 		return a, nil
+
+	// Data load messages — handle globally so counts update regardless of active tab
+	case sessionsWithErrMsg:
+		a.sessions, _ = a.sessions.Update(msg)
+		return a, nil
+	case todosMsg:
+		a.todos, _ = a.todos.Update(msg)
+		return a, nil
+	case projectsMsg:
+		a.projects, _ = a.projects.Update(msg)
+		return a, nil
+	case containersMsg:
+		a.projects, _ = a.projects.Update(msg)
+		return a, nil
 	}
 
 	// Delegate to active tab
