@@ -22,10 +22,11 @@ type sessionsModel struct {
 	cursor   int
 	width    int
 	height   int
+	loading  bool
 }
 
 func newSessionsModel(store *db.Store) sessionsModel {
-	return sessionsModel{store: store}
+	return sessionsModel{store: store, loading: true}
 }
 
 type sessionsWithErrMsg struct {
@@ -45,6 +46,7 @@ func (m sessionsModel) loadSessions() tea.Msg {
 func (m sessionsModel) Update(msg tea.Msg) (sessionsModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case sessionsWithErrMsg:
+		m.loading = false
 		m.sessions = msg.sessions
 		if m.cursor >= len(m.sessions) {
 			m.cursor = max(0, len(m.sessions)-1)
@@ -105,7 +107,14 @@ func (m sessionsModel) attachSelected() tea.Cmd {
 	})
 }
 
+func (m sessionsModel) StatusHint() string {
+	return "↑↓ navigate | Enter attach | r refresh | ? help"
+}
+
 func (m sessionsModel) View() string {
+	if m.loading && len(m.sessions) == 0 {
+		return "\n  Loading sessions...\n"
+	}
 	if len(m.sessions) == 0 {
 		return "\n  No active sessions.\n  Register projects: aimux project add --name <name> --type docker --container <id>\n"
 	}

@@ -102,6 +102,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, keys.Tab):
 			a.activeTab = (a.activeTab + 1) % tab(len(tabNames))
 			return a, nil
+		case key.Matches(msg, keys.TabNext):
+			a.activeTab = (a.activeTab + 1) % tab(len(tabNames))
+			return a, nil
+		case key.Matches(msg, keys.TabPrev):
+			a.activeTab = (a.activeTab - 1 + tab(len(tabNames))) % tab(len(tabNames))
+			return a, nil
 		case key.Matches(msg, keys.Refresh):
 			return a, tea.Batch(a.sessions.loadSessions, a.todos.loadTodos, a.projects.loadProjects)
 		case key.Matches(msg, keys.Help):
@@ -119,7 +125,6 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.todos.height = contentHeight
 		a.projects.width = msg.Width
 		a.projects.height = contentHeight
-		return a, nil
 
 	case tickMsg:
 		return a, tea.Batch(tickCmd(), a.sessions.loadSessions, a.todos.loadTodos, a.projects.loadProjects)
@@ -193,7 +198,15 @@ func (a App) View() string {
 	}
 
 	// Status bar
-	statusText := "tab switch | ↑↓ navigate | enter select | a add | q quit | ? help"
+	var statusText string
+	switch a.activeTab {
+	case sessionsTab:
+		statusText = a.sessions.StatusHint()
+	case todosTab:
+		statusText = a.todos.StatusHint()
+	case projectsTab:
+		statusText = a.projects.StatusHint()
+	}
 	if a.lastErr != "" {
 		statusText = "ERROR: " + a.lastErr
 	}

@@ -48,10 +48,11 @@ type projectsModel struct {
 	focusIndex  int
 	formErr     string
 	newProject  *db.Project
+	loading     bool
 }
 
 func newProjectsModel(store *db.Store) projectsModel {
-	return projectsModel{store: store}
+	return projectsModel{store: store, loading: true}
 }
 
 func (m *projectsModel) initForm() {
@@ -87,6 +88,7 @@ func (m projectsModel) loadProjects() tea.Msg {
 func (m projectsModel) Update(msg tea.Msg) (projectsModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case projectsMsg:
+		m.loading = false
 		m.projects = []db.Project(msg)
 		if m.cursor >= len(m.projects) {
 			m.cursor = max(0, len(m.projects)-1)
@@ -305,7 +307,15 @@ func (m projectsModel) runSetup() (projectsModel, tea.Cmd) {
 	})
 }
 
+func (m projectsModel) StatusHint() string {
+	return "↑↓ navigate | a add | d delete | s setup | ? help"
+}
+
 func (m projectsModel) View() string {
+	if m.loading && len(m.projects) == 0 {
+		return "\n  Loading projects...\n"
+	}
+
 	var b strings.Builder
 
 	// Calculate column widths proportionally

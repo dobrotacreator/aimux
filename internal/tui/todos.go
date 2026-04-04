@@ -24,23 +24,25 @@ const (
 )
 
 type todosModel struct {
-	store  *db.Store
-	todos  []db.Todo
-	cursor int
-	width  int
-	height int
-	mode   todoMode
-	input  textinput.Model
-	editID int64 // ID of todo being edited
-	filter db.TodoFilter
+	store   *db.Store
+	todos   []db.Todo
+	cursor  int
+	width   int
+	height  int
+	mode    todoMode
+	input   textinput.Model
+	editID  int64 // ID of todo being edited
+	filter  db.TodoFilter
+	loading bool
 }
 
 func newTodosModel(store *db.Store) todosModel {
 	ti := textinput.New()
 	ti.CharLimit = 200
 	return todosModel{
-		store: store,
-		input: ti,
+		store:   store,
+		input:   ti,
+		loading: true,
 	}
 }
 
@@ -59,6 +61,7 @@ func (m todosModel) loadTodos() tea.Msg {
 func (m todosModel) Update(msg tea.Msg) (todosModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case todosMsg:
+		m.loading = false
 		m.todos = []db.Todo(msg)
 		if m.cursor >= len(m.todos) {
 			m.cursor = max(0, len(m.todos)-1)
@@ -216,7 +219,22 @@ func (m todosModel) cycleFilter() (todosModel, tea.Cmd) {
 	return m, m.loadTodos
 }
 
+func (m todosModel) StatusHint() string {
+	if m.hasActiveFilters() {
+		return "↑↓ navigate | Esc clear filters | f filter | ? help"
+	}
+	return "↑↓ navigate | a add | e edit | d delete | f filter | / search | ? help"
+}
+
+func (m todosModel) hasActiveFilters() bool {
+	return m.filter.Status != nil || m.filter.Search != nil
+}
+
 func (m todosModel) View() string {
+	if m.loading && len(m.todos) == 0 {
+		return "\n  Loading...\n"
+	}
+
 	var b strings.Builder
 
 	// Filter indicator
