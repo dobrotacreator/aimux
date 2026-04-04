@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,22 +16,21 @@ const (
 	longTimeout    = 5 * time.Minute
 )
 
-// validateContainerName checks for obviously invalid container names.
+var validContainerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// validateContainerName checks that the name matches Docker's allowed pattern.
 func validateContainerName(name string) error {
 	if name == "" {
 		return fmt.Errorf("empty container name")
 	}
-	if strings.HasPrefix(name, "-") {
-		return fmt.Errorf("invalid container name %q: must not start with -", name)
+	if !validContainerName.MatchString(name) {
+		return fmt.Errorf("invalid container name %q: must match [a-zA-Z0-9][a-zA-Z0-9_.-]*", name)
 	}
 	return nil
 }
 
 // Exec runs a command inside a container with a default 10s timeout.
 func Exec(container string, args ...string) (string, error) {
-	if err := validateContainerName(container); err != nil {
-		return "", err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 	return ExecContext(ctx, container, args...)
@@ -38,9 +38,6 @@ func Exec(container string, args ...string) (string, error) {
 
 // ExecLong runs a command with a 5-minute timeout (for setup operations like apt-get).
 func ExecLong(container string, args ...string) (string, error) {
-	if err := validateContainerName(container); err != nil {
-		return "", err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), longTimeout)
 	defer cancel()
 	return ExecContext(ctx, container, args...)
@@ -48,7 +45,10 @@ func ExecLong(container string, args ...string) (string, error) {
 
 // ExecContext runs a command inside a container with a caller-provided context.
 func ExecContext(ctx context.Context, container string, args ...string) (string, error) {
-	cmdArgs := append([]string{"exec", "--", container}, args...)
+	if err := validateContainerName(container); err != nil {
+		return "", err
+	}
+	cmdArgs := append([]string{"exec", container}, args...)
 	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -64,12 +64,12 @@ func ExecContext(ctx context.Context, container string, args ...string) (string,
 
 // ExecStdin runs a command inside a container, piping data to its stdin.
 func ExecStdin(container string, stdin []byte, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+	defer cancel()
 	if err := validateContainerName(container); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
-	defer cancel()
-	cmdArgs := append([]string{"exec", "-i", "--", container}, args...)
+	cmdArgs := append([]string{"exec", "-i", container}, args...)
 	cmd := exec.CommandContext(ctx, "docker", cmdArgs...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	var stderr bytes.Buffer
@@ -82,6 +82,9 @@ func ExecStdin(container string, stdin []byte, args ...string) error {
 
 // CopyTo copies a local file into a container.
 func CopyTo(localPath, container, remotePath string) error {
+	if err := validateContainerName(container); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", "cp", localPath, container+":"+remotePath)
@@ -112,6 +115,9 @@ func ListContainers() ([]string, error) {
 
 // IsAvailable checks if a container is running and reachable.
 func IsAvailable(container string) bool {
+	if err := validateContainerName(container); err != nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "docker", "inspect", "--format", "{{.State.Running}}", container).Output()
