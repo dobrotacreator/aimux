@@ -18,9 +18,10 @@ type tab int
 const (
 	sessionsTab tab = iota
 	todosTab
+	projectsTab
 )
 
-var tabNames = []string{"Sessions", "TODO"}
+var tabNames = []string{"Sessions", "TODO", "Projects"}
 
 // tickMsg triggers periodic polling.
 type tickMsg time.Time
@@ -34,6 +35,7 @@ type App struct {
 	activeTab tab
 	sessions  sessionsModel
 	todos     todosModel
+	projects  projectsModel
 	width     int
 	height    int
 	quitting  bool
@@ -46,6 +48,7 @@ func NewApp(store *db.Store) App {
 		store:    store,
 		sessions: newSessionsModel(store),
 		todos:    newTodosModel(store),
+		projects: newProjectsModel(store),
 	}
 }
 
@@ -54,6 +57,7 @@ func (a App) Init() tea.Cmd {
 		tickCmd(),
 		a.sessions.loadSessions,
 		a.todos.loadTodos,
+		a.projects.loadProjects,
 	)
 }
 
@@ -77,6 +81,15 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.todos, cmd = a.todos.Update(msg)
 			return a, cmd
 		}
+		if a.activeTab == projectsTab && a.projects.isInputMode() {
+			if msg.String() == "ctrl+c" {
+				a.quitting = true
+				return a, tea.Quit
+			}
+			var cmd tea.Cmd
+			a.projects, cmd = a.projects.Update(msg)
+			return a, cmd
+		}
 
 		// Clear error on any key press
 		a.lastErr = ""
@@ -87,14 +100,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.quitting = true
 			return a, tea.Quit
 		case key.Matches(msg, keys.Tab):
-			if a.activeTab == sessionsTab {
-				a.activeTab = todosTab
-			} else {
-				a.activeTab = sessionsTab
-			}
+			a.activeTab = (a.activeTab + 1) % tab(len(tabNames))
 			return a, nil
 		case key.Matches(msg, keys.Refresh):
-			return a, tea.Batch(a.sessions.loadSessions, a.todos.loadTodos)
+			return a, tea.Batch(a.sessions.loadSessions, a.todos.loadTodos, a.projects.loadProjects)
 		case key.Matches(msg, keys.Help):
 			a.showHelp = !a.showHelp
 			return a, nil
@@ -108,10 +117,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.sessions.height = contentHeight
 		a.todos.width = msg.Width
 		a.todos.height = contentHeight
+		a.projects.width = msg.Width
+		a.projects.height = contentHeight
 		return a, nil
 
 	case tickMsg:
-		return a, tea.Batch(tickCmd(), a.sessions.loadSessions, a.todos.loadTodos)
+		return a, tea.Batch(tickCmd(), a.sessions.loadSessions, a.todos.loadTodos, a.projects.loadProjects)
 
 	case errMsg:
 		a.lastErr = msg.err.Error()
@@ -125,6 +136,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.sessions, cmd = a.sessions.Update(msg)
 	case todosTab:
 		a.todos, cmd = a.todos.Update(msg)
+	case projectsTab:
+		a.projects, cmd = a.projects.Update(msg)
 	}
 	return a, cmd
 }
@@ -163,6 +176,7 @@ func (a App) View() string {
 			fmt.Sprintf("  %-12s %s", keys.Filter.Help().Key, keys.Filter.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Search.Help().Key, keys.Search.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Refresh.Help().Key, keys.Refresh.Help().Desc),
+			fmt.Sprintf("  %-12s %s", keys.Setup.Help().Key, keys.Setup.Help().Desc),
 			fmt.Sprintf("  %-12s %s", keys.Help.Help().Key, "toggle help"),
 			fmt.Sprintf("  %-12s %s", keys.Quit.Help().Key, keys.Quit.Help().Desc),
 		}
@@ -173,6 +187,8 @@ func (a App) View() string {
 			b.WriteString(a.sessions.View())
 		case todosTab:
 			b.WriteString(a.todos.View())
+		case projectsTab:
+			b.WriteString(a.projects.View())
 		}
 	}
 
