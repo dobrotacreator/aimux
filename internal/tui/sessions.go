@@ -122,15 +122,50 @@ func (m sessionsModel) View() string {
 
 	var b strings.Builder
 
-	// Proportional column widths: 18% | 16% | 18% | 16% | remaining
+	// Responsive column visibility
+	showTasks := m.width >= 80
+	showLastAction := m.width >= 100
+
+	// Proportional column widths: base 18% | 16% | 18% | 16% | remaining
 	projW := max(8, m.width*18/100)
 	sessW := max(8, m.width*16/100)
 	stateW := max(8, m.width*18/100)
-	tasksW := max(8, m.width*16/100)
+	tasksW := 0
+	if showTasks {
+		tasksW = max(8, m.width*16/100)
+	}
+
+	// Redistribute hidden column widths to visible columns
+	if !showTasks && !showLastAction {
+		// Only PROJECT | SESSION | STATE — give extra width to all three
+		extra := m.width - projW - sessW - stateW - 4 // 4 for padding
+		if extra > 0 {
+			projW += extra * 35 / 100
+			sessW += extra * 30 / 100
+			stateW += extra * 35 / 100
+		}
+	} else if !showLastAction {
+		// PROJECT | SESSION | STATE | TASKS — give extra to text columns
+		extra := m.width - projW - sessW - stateW - tasksW - 5
+		if extra > 0 {
+			projW += extra / 3
+			sessW += extra / 3
+		}
+	}
 
 	// Column headers
-	header := fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
-		projW, "PROJECT", sessW, "SESSION", stateW, "STATE", tasksW, "TASKS", "LAST ACTION")
+	var header string
+	switch {
+	case !showTasks:
+		header = fmt.Sprintf("  %-*s %-*s %s",
+			projW, "PROJECT", sessW, "SESSION", "STATE")
+	case !showLastAction:
+		header = fmt.Sprintf("  %-*s %-*s %-*s %s",
+			projW, "PROJECT", sessW, "SESSION", stateW, "STATE", "TASKS")
+	default:
+		header = fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
+			projW, "PROJECT", sessW, "SESSION", stateW, "STATE", tasksW, "TASKS", "LAST ACTION")
+	}
 	b.WriteString(headerStyle.Render(header))
 	b.WriteString("\n")
 
@@ -162,29 +197,47 @@ func (m sessionsModel) View() string {
 		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %s", icon, s.State))
 		stateCell := fmt.Sprintf("%-*s", stateW, stateText)
 
-		// Tasks: mini-bar + count
-		tasksCell := textDimStyle.Render(fmt.Sprintf("%-*s", tasksW, "—"))
-		if s.Tasks != nil && s.Tasks.Total > 0 {
-			barW := max(3, tasksW-7) // leave room for " N/M"
-			bar := renderMiniBar(s, barW)
-			count := fmt.Sprintf(" %d/%d", s.Tasks.Completed, s.Tasks.Total)
-			tasksCell = bar + textMutedStyle.Render(count)
-		}
-
-		// Last action
-		actionW := max(5, m.width-projW-sessW-stateW-tasksW-6) // 6 for padding/gaps
-		lastAction := s.LastAction
-		if lastAction == "" {
-			lastAction = "—"
-		}
-		lastAction = truncate(lastAction, actionW)
-
 		projName := truncate(s.ProjectName, projW)
 		sessName := truncate(s.SessionName, sessW)
 
-		line := fmt.Sprintf("  %-*s %-*s %s %-*s %s",
-			projW, projName, sessW, sessName, stateCell, tasksW, tasksCell,
-			textMutedStyle.Render(lastAction))
+		var line string
+		switch {
+		case !showTasks:
+			line = fmt.Sprintf("  %-*s %-*s %s",
+				projW, projName, sessW, sessName, stateCell)
+		case !showLastAction:
+			// Tasks: mini-bar + count
+			tasksCell := textDimStyle.Render(fmt.Sprintf("%-*s", tasksW, "\u2014"))
+			if s.Tasks != nil && s.Tasks.Total > 0 {
+				barW := max(3, tasksW-7)
+				bar := renderMiniBar(s, barW)
+				count := fmt.Sprintf(" %d/%d", s.Tasks.Completed, s.Tasks.Total)
+				tasksCell = bar + textMutedStyle.Render(count)
+			}
+			line = fmt.Sprintf("  %-*s %-*s %s %-*s",
+				projW, projName, sessW, sessName, stateCell, tasksW, tasksCell)
+		default:
+			// Tasks: mini-bar + count
+			tasksCell := textDimStyle.Render(fmt.Sprintf("%-*s", tasksW, "\u2014"))
+			if s.Tasks != nil && s.Tasks.Total > 0 {
+				barW := max(3, tasksW-7)
+				bar := renderMiniBar(s, barW)
+				count := fmt.Sprintf(" %d/%d", s.Tasks.Completed, s.Tasks.Total)
+				tasksCell = bar + textMutedStyle.Render(count)
+			}
+
+			// Last action
+			actionW := max(5, m.width-projW-sessW-stateW-tasksW-6)
+			lastAction := s.LastAction
+			if lastAction == "" {
+				lastAction = "\u2014"
+			}
+			lastAction = truncate(lastAction, actionW)
+
+			line = fmt.Sprintf("  %-*s %-*s %s %-*s %s",
+				projW, projName, sessW, sessName, stateCell, tasksW, tasksCell,
+				textMutedStyle.Render(lastAction))
+		}
 
 		if i == m.cursor {
 			line = selectedRowStyle.Width(m.width).Render(line)
@@ -276,30 +329,33 @@ func (m sessionsModel) viewDetailCard(s monitor.SessionStatus) string {
 		bar := primaryStyle.Render(strings.Repeat("█", doneW)) +
 			textDimStyle.Render(strings.Repeat("░", emptyW))
 		progress := textMutedStyle.Render(fmt.Sprintf("  %d/%d", s.Tasks.Completed, s.Tasks.Total))
-		b.WriteString("  " + bar + progress + "\n\n")
+		b.WriteString("  " + bar + progress + "\n")
 
-		// Task list (up to 5 items)
-		shown := 0
-		subjectW := max(10, cardW-8)
-		for _, item := range s.Tasks.Items {
-			if shown >= 5 {
-				break
+		// Task list only when height >= 30
+		if m.height >= 30 {
+			b.WriteString("\n")
+			shown := 0
+			subjectW := max(10, cardW-8)
+			for _, item := range s.Tasks.Items {
+				if shown >= 5 {
+					break
+				}
+				icon := taskIcon(item.Status)
+				var line string
+				switch item.Status {
+				case "completed":
+					line = "  " + successStyle.Render(icon) + " " +
+						textMutedStyle.Render(truncate(item.Subject, subjectW))
+				case "in_progress":
+					line = "  " + primaryStyle.Render(icon) + " " +
+						textPrimaryStyle.Render(truncate(item.Subject, subjectW))
+				default:
+					line = "  " + textDimStyle.Render(icon) + " " +
+						textDimStyle.Render(truncate(item.Subject, subjectW))
+				}
+				b.WriteString(line + "\n")
+				shown++
 			}
-			icon := taskIcon(item.Status)
-			var line string
-			switch item.Status {
-			case "completed":
-				line = "  " + successStyle.Render(icon) + " " +
-					textMutedStyle.Render(truncate(item.Subject, subjectW))
-			case "in_progress":
-				line = "  " + primaryStyle.Render(icon) + " " +
-					textPrimaryStyle.Render(truncate(item.Subject, subjectW))
-			default:
-				line = "  " + textDimStyle.Render(icon) + " " +
-					textDimStyle.Render(truncate(item.Subject, subjectW))
-			}
-			b.WriteString(line + "\n")
-			shown++
 		}
 	} else {
 		b.WriteString("  " + textMutedStyle.Render("No task info available") + "\n")

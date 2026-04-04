@@ -533,20 +533,62 @@ func (m projectsModel) View() string {
 func (m projectsModel) viewProjectList(dimmed bool) string {
 	var b strings.Builder
 
+	// Responsive column visibility
+	showWorkDir := m.width >= 100
+	showStatusDir := m.width >= 120
+
 	// Column widths
 	nameW := max(8, m.width*20/100)
 	typeW := max(6, m.width*8/100)
 	contW := max(12, m.width*18/100)
-	workW := max(10, m.width*22/100)
-	statW := max(10, m.width*18/100)
+	workW := 0
+	if showWorkDir {
+		workW = max(10, m.width*22/100)
+	}
+	statW := 0
+	if showStatusDir {
+		statW = max(10, m.width*18/100)
+	}
+
+	// Redistribute hidden column widths
+	if !showWorkDir && !showStatusDir {
+		// Only NAME | TYPE | CONTAINER — give extra to NAME and CONTAINER
+		extra := m.width - nameW - typeW - contW - 4
+		if extra > 0 {
+			nameW += extra * 40 / 100
+			contW += extra * 60 / 100
+		}
+	} else if !showStatusDir {
+		// NAME | TYPE | CONTAINER | WORK DIR — give extra to WORK DIR and CONTAINER
+		extra := m.width - nameW - typeW - contW - workW - 5
+		if extra > 0 {
+			contW += extra / 2
+			workW += extra / 2
+		}
+	}
 
 	// Header
-	header := fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
-		nameW, "NAME",
-		typeW, "TYPE",
-		contW, "CONTAINER",
-		workW, "WORK DIR",
-		"STATUS DIR")
+	var header string
+	switch {
+	case !showWorkDir:
+		header = fmt.Sprintf("  %-*s %-*s %s",
+			nameW, "NAME",
+			typeW, "TYPE",
+			"CONTAINER")
+	case !showStatusDir:
+		header = fmt.Sprintf("  %-*s %-*s %-*s %s",
+			nameW, "NAME",
+			typeW, "TYPE",
+			contW, "CONTAINER",
+			"WORK DIR")
+	default:
+		header = fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
+			nameW, "NAME",
+			typeW, "TYPE",
+			contW, "CONTAINER",
+			workW, "WORK DIR",
+			"STATUS DIR")
+	}
 	b.WriteString(headerStyle.Render(header))
 	b.WriteString("\n")
 
@@ -579,13 +621,28 @@ func (m projectsModel) viewProjectList(dimmed bool) string {
 			typeStr = truncate(p.Type, typeW)
 		}
 
-		line := fmt.Sprintf("  %-*s %s %-*s %-*s %-*s",
-			nameW, truncate(p.Name, nameW),
-			fmt.Sprintf("%-*s", typeW, typeStr),
-			contW, truncate(containerID, contW),
-			workW, truncate(p.WorkDir, workW),
-			statW, truncate(p.StatusDir, statW),
-		)
+		var line string
+		switch {
+		case !showWorkDir:
+			line = fmt.Sprintf("  %-*s %s %s",
+				nameW, truncate(p.Name, nameW),
+				fmt.Sprintf("%-*s", typeW, typeStr),
+				truncate(containerID, contW))
+		case !showStatusDir:
+			line = fmt.Sprintf("  %-*s %s %-*s %s",
+				nameW, truncate(p.Name, nameW),
+				fmt.Sprintf("%-*s", typeW, typeStr),
+				contW, truncate(containerID, contW),
+				truncate(p.WorkDir, workW))
+		default:
+			line = fmt.Sprintf("  %-*s %s %-*s %-*s %-*s",
+				nameW, truncate(p.Name, nameW),
+				fmt.Sprintf("%-*s", typeW, typeStr),
+				contW, truncate(containerID, contW),
+				workW, truncate(p.WorkDir, workW),
+				statW, truncate(p.StatusDir, statW),
+			)
+		}
 
 		if dimmed {
 			line = textDimStyle.Render(line)

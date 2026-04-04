@@ -547,14 +547,47 @@ func (m todosModel) View() string {
 		return b.String()
 	}
 
-	// --- Column headers ---
+	// --- Responsive column visibility ---
+	showProject := m.width >= 100
+	showTags := m.width >= 120
+
+	// --- Column widths ---
 	prioW := max(4, m.width*6/100)
 	statusW := max(12, m.width*14/100)
 	textW := max(10, m.width*36/100)
-	projW := max(8, m.width*14/100)
+	projW := 0
+	if showProject {
+		projW = max(8, m.width*14/100)
+	}
 
-	header := fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
-		prioW, "PRI", statusW, "STATUS", textW, "TEXT", projW, "PROJECT", "TAGS")
+	// Redistribute hidden column widths to TEXT
+	if !showProject && !showTags {
+		// Only PRI | STATUS | TEXT — give all extra to TEXT
+		textW = m.width - prioW - statusW - 5 // 5 for padding/gaps
+		if textW < 10 {
+			textW = 10
+		}
+	} else if !showTags {
+		// PRI | STATUS | TEXT | PROJECT — give tag space to TEXT
+		textW = m.width - prioW - statusW - projW - 6
+		if textW < 10 {
+			textW = 10
+		}
+	}
+
+	// --- Column headers ---
+	var header string
+	switch {
+	case !showProject:
+		header = fmt.Sprintf("  %-*s %-*s %s",
+			prioW, "PRI", statusW, "STATUS", "TEXT")
+	case !showTags:
+		header = fmt.Sprintf("  %-*s %-*s %-*s %s",
+			prioW, "PRI", statusW, "STATUS", textW, "TEXT", "PROJECT")
+	default:
+		header = fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
+			prioW, "PRI", statusW, "STATUS", textW, "TEXT", projW, "PROJECT", "TAGS")
+	}
 	b.WriteString(headerStyle.Render(header))
 	b.WriteString("\n")
 
@@ -599,24 +632,34 @@ func (m todosModel) View() string {
 		// Text
 		textCell := truncate(t.Text, textW)
 
-		// Project
-		project := "—"
-		if t.ProjectName != "" {
-			project = truncate(t.ProjectName, projW)
-		}
-
-		// Tags in accent
-		tags := ""
-		if len(t.Tags) > 0 {
-			tagParts := make([]string, len(t.Tags))
-			for j, tg := range t.Tags {
-				tagParts[j] = "#" + tg
+		var line string
+		switch {
+		case !showProject:
+			line = fmt.Sprintf("  %s %s %s",
+				prio, statusCell, textCell)
+		case !showTags:
+			project := "\u2014"
+			if t.ProjectName != "" {
+				project = truncate(t.ProjectName, projW)
 			}
-			tags = accentStyle.Render(strings.Join(tagParts, " "))
+			line = fmt.Sprintf("  %s %s %-*s %s",
+				prio, statusCell, textW, textCell, project)
+		default:
+			project := "\u2014"
+			if t.ProjectName != "" {
+				project = truncate(t.ProjectName, projW)
+			}
+			tags := ""
+			if len(t.Tags) > 0 {
+				tagParts := make([]string, len(t.Tags))
+				for j, tg := range t.Tags {
+					tagParts[j] = "#" + tg
+				}
+				tags = accentStyle.Render(strings.Join(tagParts, " "))
+			}
+			line = fmt.Sprintf("  %s %s %-*s %-*s %s",
+				prio, statusCell, textW, textCell, projW, project, tags)
 		}
-
-		line := fmt.Sprintf("  %s %s %-*s %-*s %s",
-			prio, statusCell, textW, textCell, projW, project, tags)
 
 		if i == m.cursor && !inInput {
 			line = selectedRowStyle.Width(m.width).Render(line)
