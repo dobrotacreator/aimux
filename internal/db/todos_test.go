@@ -1,0 +1,158 @@
+package db
+
+import (
+	"testing"
+)
+
+func TestCreateTodo(t *testing.T) {
+	store := openTestDB(t)
+
+	todo, err := store.CreateTodo(Todo{
+		Text:     "Fix auth bug",
+		Priority: "high",
+		Tags:     []string{"backend", "urgent"},
+	})
+	if err != nil {
+		t.Fatalf("CreateTodo: %v", err)
+	}
+	if todo.ID == 0 {
+		t.Fatal("expected non-zero ID")
+	}
+	if todo.Status != "todo" {
+		t.Fatalf("expected status 'todo', got %q", todo.Status)
+	}
+}
+
+func TestCreateTodoWithProject(t *testing.T) {
+	store := openTestDB(t)
+
+	p, _ := store.CreateProject(Project{Name: "api", Type: "local", WorkDir: "/w"})
+	todo, err := store.CreateTodo(Todo{
+		Text:      "Add tests",
+		Priority:  "medium",
+		ProjectID: &p.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateTodo: %v", err)
+	}
+	if todo.ProjectID == nil || *todo.ProjectID != p.ID {
+		t.Fatal("expected project_id to be set")
+	}
+}
+
+func TestListTodos(t *testing.T) {
+	store := openTestDB(t)
+
+	store.CreateTodo(Todo{Text: "a", Priority: "low"})
+	store.CreateTodo(Todo{Text: "b", Priority: "high"})
+	store.CreateTodo(Todo{Text: "c", Priority: "medium"})
+
+	todos, err := store.ListTodos(TodoFilter{})
+	if err != nil {
+		t.Fatalf("ListTodos: %v", err)
+	}
+	if len(todos) != 3 {
+		t.Fatalf("expected 3 todos, got %d", len(todos))
+	}
+	// Should be sorted: high first, then medium, then low
+	if todos[0].Priority != "high" {
+		t.Fatalf("expected first todo priority 'high', got %q", todos[0].Priority)
+	}
+}
+
+func TestListTodosFilterByProject(t *testing.T) {
+	store := openTestDB(t)
+
+	p, _ := store.CreateProject(Project{Name: "web", Type: "local", WorkDir: "/w"})
+	store.CreateTodo(Todo{Text: "global task", Priority: "low"})
+	store.CreateTodo(Todo{Text: "project task", Priority: "low", ProjectID: &p.ID})
+
+	todos, err := store.ListTodos(TodoFilter{ProjectID: &p.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 1 {
+		t.Fatalf("expected 1 todo for project, got %d", len(todos))
+	}
+}
+
+func TestListTodosFilterByStatus(t *testing.T) {
+	store := openTestDB(t)
+
+	store.CreateTodo(Todo{Text: "a", Priority: "low"})
+	t2, _ := store.CreateTodo(Todo{Text: "b", Priority: "low"})
+	store.CycleTodoStatus(t2.ID) // todo -> in_progress
+
+	status := "in_progress"
+	todos, err := store.ListTodos(TodoFilter{Status: &status})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(todos) != 1 || todos[0].Text != "b" {
+		t.Fatalf("expected 1 in_progress todo, got %d", len(todos))
+	}
+}
+
+func TestCycleTodoStatus(t *testing.T) {
+	store := openTestDB(t)
+
+	todo, _ := store.CreateTodo(Todo{Text: "task", Priority: "low"})
+
+	// todo -> in_progress
+	updated, err := store.CycleTodoStatus(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Status != "in_progress" {
+		t.Fatalf("expected 'in_progress', got %q", updated.Status)
+	}
+
+	// in_progress -> done
+	updated, err = store.CycleTodoStatus(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Status != "done" {
+		t.Fatalf("expected 'done', got %q", updated.Status)
+	}
+
+	// done -> todo
+	updated, err = store.CycleTodoStatus(todo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Status != "todo" {
+		t.Fatalf("expected 'todo', got %q", updated.Status)
+	}
+}
+
+func TestDeleteTodo(t *testing.T) {
+	store := openTestDB(t)
+
+	todo, _ := store.CreateTodo(Todo{Text: "rm", Priority: "low"})
+	if err := store.DeleteTodo(todo.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	todos, _ := store.ListTodos(TodoFilter{})
+	if len(todos) != 0 {
+		t.Fatal("expected 0 todos after delete")
+	}
+}
+
+func TestUpdateTodo(t *testing.T) {
+	store := openTestDB(t)
+
+	todo, _ := store.CreateTodo(Todo{Text: "old", Priority: "low"})
+	todo.Text = "new"
+	todo.Priority = "high"
+	todo.Tags = []string{"updated"}
+
+	updated, err := store.UpdateTodo(todo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Text != "new" || updated.Priority != "high" {
+		t.Fatal("update did not apply")
+	}
+}
