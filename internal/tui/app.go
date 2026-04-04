@@ -180,22 +180,17 @@ func (a App) View() string {
 	b.WriteString(renderTabBar(a.width, int(a.activeTab), a.tabCounts()))
 	b.WriteString("\n")
 
-	// Content
-	var content string
-	if a.showHelp {
-		content = "  Press ? to close help"
-	} else {
-		// Set spinner frame before rendering sessions
-		a.sessions.spinnerFrame = a.anim.spinner.frame()
+	// Content — always render active tab (help overlays on top)
+	a.sessions.spinnerFrame = a.anim.spinner.frame()
 
-		switch a.activeTab {
-		case sessionsTab:
-			content = a.sessions.View()
-		case todosTab:
-			content = a.todos.View()
-		case projectsTab:
-			content = a.projects.View()
-		}
+	var content string
+	switch a.activeTab {
+	case sessionsTab:
+		content = a.sessions.View()
+	case todosTab:
+		content = a.todos.View()
+	case projectsTab:
+		content = a.projects.View()
 	}
 	b.WriteString(wrapContentPanel(a.width, content))
 	b.WriteString("\n")
@@ -215,7 +210,13 @@ func (a App) View() string {
 	}
 	b.WriteString(renderStatusBar(a.width, statusHint, !a.showHelp))
 
-	return b.String()
+	// Overlay help panel if active
+	output := b.String()
+	if a.showHelp {
+		helpPanel := renderHelpPanel(a.width, a.activeTab)
+		output = overlayHelpPanel(output, helpPanel, a.width)
+	}
+	return output
 }
 
 // sessionCounts counts sessions by state.
