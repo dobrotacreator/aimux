@@ -18,6 +18,7 @@ type keyMap struct {
 	Refresh    key.Binding
 	Setup      key.Binding
 	NewSession key.Binding
+	Stop       key.Binding
 	Priority   key.Binding
 	Help       key.Binding
 	Quit       key.Binding
@@ -40,6 +41,7 @@ var keys = keyMap{
 	Refresh:    key.NewBinding(key.WithKeys("r", "к"), key.WithHelp("r", "refresh")),
 	Setup:      key.NewBinding(key.WithKeys("s", "ы"), key.WithHelp("s", "setup")),
 	NewSession: key.NewBinding(key.WithKeys("n", "т"), key.WithHelp("n", "new session")),
+	Stop:       key.NewBinding(key.WithKeys("x", "ч"), key.WithHelp("x", "stop session")),
 	Priority:   key.NewBinding(key.WithKeys("p", "з"), key.WithHelp("p", "priority")),
 	Help:       key.NewBinding(key.WithKeys("?", ","), key.WithHelp("?", "help")),
 	Quit:       key.NewBinding(key.WithKeys("q", "ctrl+c", "й"), key.WithHelp("q", "quit")),

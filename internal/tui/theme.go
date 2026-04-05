@@ -1,7 +1,11 @@
 // internal/tui/theme.go
 package tui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 // --- Color Palette (ANSI 256) ---
 
@@ -41,7 +45,7 @@ var (
 			Foreground(colorTextDim)
 
 	textPrimaryStyle   = lipgloss.NewStyle().Foreground(colorTextPrimary)
-	textSecondaryStyle = lipgloss.NewStyle().Foreground(colorTextSecondary)
+	textSecondaryStyle = lipgloss.NewStyle().Foreground(colorTextSecondary) //nolint:unused // design system
 	textMutedStyle     = lipgloss.NewStyle().Foreground(colorTextMuted)
 	textDimStyle       = lipgloss.NewStyle().Foreground(colorTextDim)
 
@@ -131,6 +135,28 @@ func taskStyle(status string) lipgloss.Style { //nolint:unused // design system
 }
 
 // --- Helpers ---
+
+// padRight pads a (potentially ANSI-styled) string to the given visible width.
+// Unlike fmt.Sprintf("%-*s"), this correctly handles ANSI escape codes.
+func padRight(s string, width int) string {
+	vw := lipgloss.Width(s)
+	if vw >= width {
+		return s
+	}
+	return s + strings.Repeat(" ", width-vw)
+}
+
+// stateDisplayName returns a short display name for session states.
+func stateDisplayName(state string) string {
+	switch state {
+	case "waiting_for_input":
+		return "waiting"
+	case "tool_executing":
+		return "executing"
+	default:
+		return state
+	}
+}
 
 func truncate(s string, n int) string {
 	if n <= 0 {

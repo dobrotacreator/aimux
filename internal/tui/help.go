@@ -40,6 +40,12 @@ func helpForTab(t tab) []helpGroup {
 					{key: "\u23ce", desc: "attach"},
 				},
 			},
+			{
+				title: "ACTIONS",
+				bindings: []helpBinding{
+					{key: "x", desc: "stop session"},
+				},
+			},
 			general,
 		}
 	case todosTab:
@@ -142,9 +148,9 @@ func renderHelpPanel(width int, t tab) string {
 	body := strings.Join(lines, "\n")
 
 	return lipgloss.NewStyle().
-		Background(colorBgDetail).
+		Background(colorBgRaised).
 		BorderStyle(lipgloss.RoundedBorder()).
-		BorderForeground(colorBorder).
+		BorderForeground(colorTextDim).
 		BorderTop(true).
 		BorderBottom(true).
 		BorderLeft(true).
@@ -159,6 +165,12 @@ func renderHelpPanel(width int, t tab) string {
 func overlayHelpPanel(main string, helpPanel string, width int) string {
 	mainLines := strings.Split(main, "\n")
 	helpLines := strings.Split(helpPanel, "\n")
+
+	// Ensure enough lines for help overlay
+	minLines := len(helpLines) + 5 // help panel + margin above + status bar below
+	for len(mainLines) < minLines {
+		mainLines = append(mainLines, strings.Repeat(" ", width))
+	}
 
 	// Position: above the status bar (last line)
 	startLine := len(mainLines) - len(helpLines) - 2

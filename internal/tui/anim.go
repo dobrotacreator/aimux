@@ -130,7 +130,7 @@ func (a *animState) uptime() string {
 	m := int(d.Minutes()) % 60
 	s := int(d.Seconds()) % 60
 	if h > 0 {
-		return fmt.Sprintf("%dh%02dm", h, m)
+		return fmt.Sprintf("%dh %02dm", h, m)
 	}
-	return fmt.Sprintf("%dm%02ds", m, s)
+	return fmt.Sprintf("%dm %02ds", m, s)
 }

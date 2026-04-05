@@ -84,6 +84,8 @@ func (m sessionsModel) Update(msg tea.Msg) (sessionsModel, tea.Cmd) {
 			}
 		case key.Matches(msg, keys.Enter):
 			return m, m.attachSelected()
+		case key.Matches(msg, keys.Stop):
+			return m, m.stopSelected()
 		}
 	}
 	return m, nil
@@ -123,8 +125,43 @@ func (m sessionsModel) attachSelected() tea.Cmd {
 	})
 }
 
+func (m sessionsModel) stopSelected() tea.Cmd {
+	if m.cursor >= len(m.sessions) {
+		return nil
+	}
+
+	s := m.sessions[m.cursor]
+	var killCmd *exec.Cmd
+
+	if s.ProjectType == "docker" {
+		projects, err := m.store.ListProjects()
+		if err != nil {
+			return func() tea.Msg { return errMsg{err} }
+		}
+		for _, p := range projects {
+			if p.Name == s.ProjectName && p.ContainerID != nil {
+				killCmd = exec.Command("docker", "exec", *p.ContainerID, "tmux", "kill-session", "-t", s.SessionName)
+				break
+			}
+		}
+	} else {
+		killCmd = exec.Command("tmux", "kill-session", "-t", s.SessionName)
+	}
+
+	if killCmd == nil {
+		return nil
+	}
+
+	return func() tea.Msg {
+		if err := killCmd.Run(); err != nil {
+			return errMsg{fmt.Errorf("stop session: %w", err)}
+		}
+		return infoMsg{text: fmt.Sprintf("Session %q stopped", s.SessionName)}
+	}
+}
+
 func (m sessionsModel) StatusHint() string {
-	return "↑↓ navigate · ⏎ attach · r refresh"
+	return "↑↓ navigate · ⏎ attach · x stop · r refresh"
 }
 
 func (m sessionsModel) View() string {
@@ -142,12 +179,12 @@ func (m sessionsModel) View() string {
 	showLastAction := m.width >= 100
 
 	// Proportional column widths: base 18% | 16% | 18% | 16% | remaining
-	projW := max(8, m.width*18/100)
-	sessW := max(8, m.width*16/100)
-	stateW := max(8, m.width*18/100)
+	projW := min(28, max(8, m.width*18/100))
+	sessW := min(28, max(8, m.width*16/100))
+	stateW := min(16, max(8, m.width*18/100))
 	tasksW := 0
 	if showTasks {
-		tasksW = max(8, m.width*16/100)
+		tasksW = min(16, max(8, m.width*16/100))
 	}
 
 	// Redistribute hidden column widths to visible columns
@@ -181,8 +218,8 @@ func (m sessionsModel) View() string {
 		header = fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
 			projW, "PROJECT", sessW, "SESSION", stateW, "STATE", tasksW, "TASKS", "LAST ACTION")
 	}
-	b.WriteString(headerStyle.Render(header))
-	b.WriteString("\n")
+	b.WriteString(headerStyle.Width(m.width).Render(header))
+	b.WriteString("\n\n")
 
 	// Calculate visible rows — reserve space for detail card
 	detailRows := 0
@@ -209,8 +246,8 @@ func (m sessionsModel) View() string {
 		} else {
 			icon = stateIcon(s.State)
 		}
-		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %s", icon, s.State))
-		stateCell := fmt.Sprintf("%-*s", stateW, stateText)
+		stateText := stateStyle(s.State).Render(fmt.Sprintf("%s %s", icon, stateDisplayName(s.State)))
+		stateCell := padRight(stateText, stateW)
 
 		projName := truncate(s.ProjectName, projW)
 		sessName := truncate(s.SessionName, sessW)
@@ -222,23 +259,23 @@ func (m sessionsModel) View() string {
 				projW, projName, sessW, sessName, stateCell)
 		case !showLastAction:
 			// Tasks: mini-bar + count
-			tasksCell := textDimStyle.Render(fmt.Sprintf("%-*s", tasksW, "\u2014"))
+			tasksCell := padRight(textDimStyle.Render("\u2014"), tasksW)
 			if s.Tasks != nil && s.Tasks.Total > 0 {
 				barW := max(3, tasksW-7)
 				bar := renderMiniBar(s, barW)
 				count := fmt.Sprintf(" %d/%d", s.Tasks.Completed, s.Tasks.Total)
-				tasksCell = bar + textMutedStyle.Render(count)
+				tasksCell = padRight(bar+textMutedStyle.Render(count), tasksW)
 			}
-			line = fmt.Sprintf("  %-*s %-*s %s %-*s",
-				projW, projName, sessW, sessName, stateCell, tasksW, tasksCell)
+			line = fmt.Sprintf("  %-*s %-*s %s %s",
+				projW, projName, sessW, sessName, stateCell, tasksCell)
 		default:
 			// Tasks: mini-bar + count
-			tasksCell := textDimStyle.Render(fmt.Sprintf("%-*s", tasksW, "\u2014"))
+			tasksCell := padRight(textDimStyle.Render("\u2014"), tasksW)
 			if s.Tasks != nil && s.Tasks.Total > 0 {
 				barW := max(3, tasksW-7)
 				bar := renderMiniBar(s, barW)
 				count := fmt.Sprintf(" %d/%d", s.Tasks.Completed, s.Tasks.Total)
-				tasksCell = bar + textMutedStyle.Render(count)
+				tasksCell = padRight(bar+textMutedStyle.Render(count), tasksW)
 			}
 
 			// Last action
@@ -249,17 +286,21 @@ func (m sessionsModel) View() string {
 			}
 			lastAction = truncate(lastAction, actionW)
 
-			line = fmt.Sprintf("  %-*s %-*s %s %-*s %s",
-				projW, projName, sessW, sessName, stateCell, tasksW, tasksCell,
+			line = fmt.Sprintf("  %-*s %-*s %s %s %s",
+				projW, projName, sessW, sessName, stateCell, tasksCell,
 				textMutedStyle.Render(lastAction))
 		}
 
 		if i == m.cursor {
-			line = selectedRowStyle.Width(m.width).Render(line)
+			line = selectedRowStyle.Width(m.width - 1).Render(line)
+		} else {
+			line = padRight(line, m.width)
 		}
 
+		if i > start {
+			b.WriteString("\n")
+		}
 		b.WriteString(line)
-		b.WriteString("\n")
 	}
 
 	// Detail card for selected session (when height allows)

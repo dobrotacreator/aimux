@@ -552,12 +552,12 @@ func (m todosModel) View() string {
 	showTags := m.width >= 120
 
 	// --- Column widths ---
-	prioW := max(4, m.width*6/100)
-	statusW := max(12, m.width*14/100)
+	prioW := min(6, max(4, m.width*6/100))
+	statusW := min(15, max(12, m.width*14/100))
 	textW := max(10, m.width*36/100)
 	projW := 0
 	if showProject {
-		projW = max(8, m.width*14/100)
+		projW = min(18, max(8, m.width*14/100))
 	}
 
 	// Redistribute hidden column widths to TEXT
@@ -588,8 +588,8 @@ func (m todosModel) View() string {
 		header = fmt.Sprintf("  %-*s %-*s %-*s %-*s %s",
 			prioW, "PRI", statusW, "STATUS", textW, "TEXT", projW, "PROJECT", "TAGS")
 	}
-	b.WriteString(headerStyle.Render(header))
-	b.WriteString("\n")
+	b.WriteString(headerStyle.Width(m.width).Render(header))
+	b.WriteString("\n\n")
 
 	// --- Rows ---
 	visible := m.height - 4 // filter line + header + safety margin
@@ -627,27 +627,37 @@ func (m todosModel) View() string {
 		default:
 			styledStatus = textDimStyle.Render(statusLabel)
 		}
-		statusCell := fmt.Sprintf("%-*s", statusW, styledStatus)
+		statusCell := padRight(styledStatus, statusW)
 
 		// Text
+		selected := i == m.cursor && !inInput
 		textCell := truncate(t.Text, textW)
+		if selected {
+			textCell = textPrimaryStyle.Bold(true).Render(textCell)
+		}
 
 		var line string
 		switch {
 		case !showProject:
 			line = fmt.Sprintf("  %s %s %s",
-				prio, statusCell, textCell)
+				prio, statusCell, padRight(textCell, textW))
 		case !showTags:
 			project := "\u2014"
 			if t.ProjectName != "" {
 				project = truncate(t.ProjectName, projW)
 			}
-			line = fmt.Sprintf("  %s %s %-*s %s",
-				prio, statusCell, textW, textCell, project)
+			if selected {
+				project = textPrimaryStyle.Bold(true).Render(project)
+			}
+			line = fmt.Sprintf("  %s %s %s %s",
+				prio, statusCell, padRight(textCell, textW), padRight(project, projW))
 		default:
 			project := "\u2014"
 			if t.ProjectName != "" {
 				project = truncate(t.ProjectName, projW)
+			}
+			if selected {
+				project = textPrimaryStyle.Bold(true).Render(project)
 			}
 			tags := ""
 			if len(t.Tags) > 0 {
@@ -657,18 +667,22 @@ func (m todosModel) View() string {
 				}
 				tags = accentStyle.Render(strings.Join(tagParts, " "))
 			}
-			line = fmt.Sprintf("  %s %s %-*s %-*s %s",
-				prio, statusCell, textW, textCell, projW, project, tags)
+			line = fmt.Sprintf("  %s %s %s %s %s",
+				prio, statusCell, padRight(textCell, textW), padRight(project, projW), tags)
 		}
 
 		if i == m.cursor && !inInput {
-			line = selectedRowStyle.Width(m.width).Render(line)
+			line = selectedRowStyle.Width(m.width - 1).Render(line)
 		} else if inInput {
-			line = textDimStyle.Render(line)
+			line = textDimStyle.Width(m.width).Render(line)
+		} else {
+			line = padRight(line, m.width)
 		}
 
+		if i > start {
+			b.WriteString("\n")
+		}
 		b.WriteString(line)
-		b.WriteString("\n")
 	}
 
 	return b.String()

@@ -124,7 +124,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.width = msg.Width
 		a.height = msg.Height
 		contentHeight := max(1, msg.Height-6)
-		subWidth := msg.Width - 2
+		subWidth := msg.Width - 4 // border(2) + padding(2) from content panel
 		a.sessions.width = subWidth
 		a.sessions.height = contentHeight
 		a.todos.width = subWidth
@@ -188,7 +188,7 @@ func (a App) View() string {
 
 	// Header
 	b.WriteString(renderHeader(a.width, a.sessionCounts(), a.anim.uptime()))
-	b.WriteString("\n")
+	b.WriteString("\n\n") // blank line spacing from tabs
 
 	// Tab bar
 	b.WriteString(renderTabBar(a.width, int(a.activeTab), a.tabCounts()))

@@ -538,16 +538,16 @@ func (m projectsModel) viewProjectList(dimmed bool) string {
 	showStatusDir := m.width >= 120
 
 	// Column widths
-	nameW := max(8, m.width*20/100)
-	typeW := max(6, m.width*8/100)
-	contW := max(12, m.width*18/100)
+	nameW := min(24, max(8, m.width*20/100))
+	typeW := min(8, max(6, m.width*8/100))
+	contW := min(22, max(12, m.width*18/100))
 	workW := 0
 	if showWorkDir {
-		workW = max(10, m.width*22/100)
+		workW = min(32, max(10, m.width*22/100))
 	}
 	statW := 0
 	if showStatusDir {
-		statW = max(10, m.width*18/100)
+		statW = min(28, max(10, m.width*18/100))
 	}
 
 	// Redistribute hidden column widths
@@ -589,8 +589,8 @@ func (m projectsModel) viewProjectList(dimmed bool) string {
 			workW, "WORK DIR",
 			"STATUS DIR")
 	}
-	b.WriteString(headerStyle.Render(header))
-	b.WriteString("\n")
+	b.WriteString(headerStyle.Width(m.width).Render(header))
+	b.WriteString("\n\n")
 
 	visible := m.height - 4
 	if visible < 1 {
@@ -626,18 +626,18 @@ func (m projectsModel) viewProjectList(dimmed bool) string {
 		case !showWorkDir:
 			line = fmt.Sprintf("  %-*s %s %s",
 				nameW, truncate(p.Name, nameW),
-				fmt.Sprintf("%-*s", typeW, typeStr),
+				padRight(typeStr, typeW),
 				truncate(containerID, contW))
 		case !showStatusDir:
 			line = fmt.Sprintf("  %-*s %s %-*s %s",
 				nameW, truncate(p.Name, nameW),
-				fmt.Sprintf("%-*s", typeW, typeStr),
+				padRight(typeStr, typeW),
 				contW, truncate(containerID, contW),
 				truncate(p.WorkDir, workW))
 		default:
 			line = fmt.Sprintf("  %-*s %s %-*s %-*s %-*s",
 				nameW, truncate(p.Name, nameW),
-				fmt.Sprintf("%-*s", typeW, typeStr),
+				padRight(typeStr, typeW),
 				contW, truncate(containerID, contW),
 				workW, truncate(p.WorkDir, workW),
 				statW, truncate(p.StatusDir, statW),
@@ -645,13 +645,17 @@ func (m projectsModel) viewProjectList(dimmed bool) string {
 		}
 
 		if dimmed {
-			line = textDimStyle.Render(line)
+			line = textDimStyle.Width(m.width).Render(line)
 		} else if i == m.cursor {
-			line = selectedRowStyle.Width(m.width).Render(line)
+			line = selectedRowStyle.Width(m.width - 1).Render(line)
+		} else {
+			line = padRight(line, m.width)
 		}
 
+		if i > start {
+			b.WriteString("\n")
+		}
 		b.WriteString(line)
-		b.WriteString("\n")
 	}
 
 	return b.String()

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>aimux TUI Design Reference</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; color: #a1a1aa; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 40px 20px; max-width: 1200px; margin: 0 auto; }
+  h1 { color: #f9a8d4; font-size: 28px; margin-bottom: 8px; }
+  h1 span { color: #52525b; font-weight: normal; font-size: 16px; }
+  .subtitle { color: #71717a; margin-bottom: 40px; font-size: 14px; }
+  h2 { color: #e4e4e7; font-size: 20px; margin: 48px 0 6px; border-bottom: 1px solid #2a2a35; padding-bottom: 8px; }
+  h2 span { color: #71717a; font-weight: normal; font-size: 14px; }
+  h3 { color: #f9a8d4; font-size: 15px; margin: 24px 0 12px; }
+  .mockup { border: 1px solid #2a2a35; border-radius: 8px; overflow: hidden; margin-bottom: 20px; }
+  .mockup-header { background: #1c1c24; color: #71717a; font-size: 12px; padding: 6px 12px; border-bottom: 1px solid #2a2a35; }
+  .mockup-body { background: #121218; padding: 12px; font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; font-size: 12.5px; line-height: 1.6; color: #a1a1aa; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+  .info-box { margin-top: 24px; padding: 16px; background: #1c1c24; border-radius: 8px; border: 1px solid #2a2a35; }
+  .info-box h4 { color: #f9a8d4; margin: 0 0 8px; font-size: 14px; }
+  .info-box ul { color: #a1a1aa; font-size: 13px; line-height: 1.8; padding-left: 20px; }
+  .info-box li strong { color: #e4e4e7; }
+  .palette { height: 200px; display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #121218; border-radius: 8px; font-family: monospace; font-size: 12px; margin-bottom: 16px; }
+  .toc { background: #1c1c24; border: 1px solid #2a2a35; border-radius: 8px; padding: 16px 24px; margin-bottom: 32px; }
+  .toc a { color: #f9a8d4; text-decoration: none; font-size: 14px; line-height: 2; }
+  .toc a:hover { text-decoration: underline; }
+  .note { color: #52525b; font-size: 12px; font-style: italic; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<h1>aimux TUI Design Reference <span>v1.0</span></h1>
+<p class="subtitle">Rose Quartz palette / Dense & Informative / Browser tabs / Floating help / Cascading filter / Smart inputs</p>
+
+<div class="toc">
+  <div><a href="#palette">1. Color Palette — Rose Quartz</a></div>
+  <div><a href="#sessions">2. Sessions Tab</a></div>
+  <div><a href="#todo">3. TODO Tab</a></div>
+  <div><a href="#filter">4. Cascading Filter</a></div>
+  <div><a href="#projects">5. Projects Tab</a></div>
+  <div><a href="#smart-inputs">6. Smart Form Inputs</a></div>
+  <div><a href="#help">7. Floating Help Panel</a></div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="palette">1. Color Palette <span>Rose Quartz — chosen variant</span></h2>
+
+<div class="palette">
+  <div style="display:flex;gap:6px;flex:1">
+    <div style="flex:1;background:#f9a8d4;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#121218;font-weight:bold">primary #f9a8d4</div>
+    <div style="flex:1;background:#f472b6;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#121218">hover #f472b6</div>
+    <div style="flex:1;background:#818cf8;border-radius:4px;display:flex;align-items:center;justify-content:center;color:white">accent #818cf8</div>
+  </div>
+  <div style="display:flex;gap:6px;flex:1">
+    <div style="flex:1;background:#121218;border:1px solid #2a2a35;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#71717a">bg-base #121218</div>
+    <div style="flex:1;background:#1c1c24;border:1px solid #2a2a35;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#71717a">bg-raised #1c1c24</div>
+    <div style="flex:1;background:#2a2a35;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#a1a1aa">border #2a2a35</div>
+  </div>
+  <div style="display:flex;gap:6px;flex:1">
+    <div style="flex:1;background:#34d399;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#121218">success #34d399</div>
+    <div style="flex:1;background:#38bdf8;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#121218">info #38bdf8</div>
+    <div style="flex:1;background:#fbbf24;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#121218">warn #fbbf24</div>
+    <div style="flex:1;background:#f87171;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#121218">error #f87171</div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="sessions">2. Sessions Tab <span>Dense & Informative with detail card</span></h2>
+
+<h3>Normal State</h3>
+<div class="mockup">
+  <div class="mockup-header">Sessions — Normal</div>
+  <div class="mockup-body">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <span style="color:#f9a8d4;font-weight:bold;font-size:14px">&#9672; aimux</span>
+      <span style="color:#52525b">&#9474;</span>
+      <span style="font-size:11px"><span style="color:#34d399">&#9679; 2</span>&nbsp;<span style="color:#fbbf24">&#9679; 1</span>&nbsp;<span style="color:#52525b">&#9675; 1</span></span>
+      <span style="flex:1"></span>
+      <span style="color:#52525b;font-size:11px">&#9201; uptime 1h24m</span>
+    </div>
+    <div style="display:flex;gap:0;margin-bottom:0">
+      <span style="color:#f9a8d4;font-weight:bold;background:#1c1c24;border:1px solid #2a2a35;border-bottom:1px solid #1c1c24;padding:2px 12px;border-radius:5px 5px 0 0;font-size:12px">Sessions <span style="color:#818cf8;font-size:11px">4</span></span>
+      <span style="color:#71717a;padding:2px 12px;border-bottom:1px solid #2a2a35;font-size:12px">TODO <span style="color:#52525b;font-size:11px">7</span></span>
+      <span style="color:#71717a;padding:2px 12px;border-bottom:1px solid #2a2a35;font-size:12px">Projects <span style="color:#52525b;font-size:11px">3</span></span>
+      <span style="flex:1;border-bottom:1px solid #2a2a35"></span>
+    </div>
+    <div style="border:1px solid #2a2a35;border-top:0;border-radius:0 5px 5px 5px;padding:8px 10px">
+      <div style="color:#52525b;font-size:10px;letter-spacing:1.5px;margin-bottom:4px;padding-left:10px">PROJECT&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SESSION&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;STATE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;TASKS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;LAST ACTION</div>
+      <div style="background:linear-gradient(90deg,rgba(249,168,212,0.15),transparent 70%);padding:3px 8px;border-left:2px solid #f9a8d4;border-radius:3px;color:#e4e4e7;margin-bottom:1px">
+        <span>myapp&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;main-1&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span><span style="color:#34d399">&#10235; active&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+        <span style="display:inline-flex;gap:1px;vertical-align:middle"><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#f9a8d4;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#2a2a35;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#2a2a35;border-radius:1px"></span></span>
+        <span>&nbsp;2/5&nbsp;&nbsp;&nbsp;writing handler</span>
+      </div>
+      <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+        <span>backend&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;fix-auth&nbsp;&nbsp;&nbsp;&nbsp;</span><span style="color:#fbbf24">&#9679; waiting&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+        <span style="display:inline-flex;gap:1px;vertical-align:middle"><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#2a2a35;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#2a2a35;border-radius:1px"></span></span>
+        <span>&nbsp;1/3&nbsp;&nbsp;&nbsp;awaiting input</span>
+      </div>
+      <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+        <span>api&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;refactor-1&nbsp;&nbsp;</span><span style="color:#38bdf8">&#9670; executing&nbsp;&nbsp;&nbsp;</span>
+        <span style="display:inline-flex;gap:1px;vertical-align:middle"><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#38bdf8;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#2a2a35;border-radius:1px"></span></span>
+        <span>&nbsp;3/5&nbsp;&nbsp;&nbsp;running tests</span>
+      </div>
+      <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+        <span>frontend&nbsp;&nbsp;&nbsp;&nbsp;ui-fix&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span><span style="color:#52525b">&#9675; stopped&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+        <span style="display:inline-flex;gap:1px;vertical-align:middle"><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span><span style="display:inline-block;width:4px;height:10px;background:#34d399;border-radius:1px"></span></span>
+        <span>&nbsp;3/3&nbsp;&nbsp;&nbsp;completed</span>
+      </div>
+      <div style="margin-top:8px;padding:8px 10px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span style="color:#f9a8d4;font-weight:bold;font-size:12px">myapp / main-1</span>
+          <span style="flex:1"></span>
+          <span style="color:#34d399;font-size:11px">&#10235; active</span>
+          <span style="color:#52525b">&middot;</span>
+          <span style="color:#71717a;font-size:11px">&#9201; 12m34s</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="color:#71717a;font-size:11px;min-width:55px">Progress</span>
+          <span style="flex:1;height:6px;background:#2a2a35;border-radius:3px;overflow:hidden"><span style="display:block;width:40%;height:100%;background:linear-gradient(90deg,#f9a8d4,#818cf8);border-radius:3px"></span></span>
+          <span style="color:#a1a1aa;font-size:11px">2/5 done</span>
+        </div>
+        <div style="color:#a1a1aa;font-size:11px;line-height:1.8">
+          <div><span style="color:#34d399">&#10003;</span> setup development environment</div>
+          <div><span style="color:#34d399">&#10003;</span> parse CLI arguments</div>
+          <div style="color:#e4e4e7"><span style="color:#f9a8d4">&#9656;</span> write request handler <span style="color:#52525b;font-style:italic">&mdash; in progress</span></div>
+          <div style="color:#52525b"><span>&#9675;</span> add unit tests</div>
+          <div style="color:#52525b"><span>&#9675;</span> write documentation</div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:6px;padding:3px 10px;background:#1c1c24;border-radius:5px;color:#52525b;font-size:11px;display:flex;justify-content:space-between">
+      <span>&#8593;&#8595; navigate &middot; &#9166; attach &middot; r refresh</span>
+      <span style="color:#f9a8d4">? help</span>
+    </div>
+  </div>
+</div>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Sessions &mdash; Empty</div>
+    <div class="mockup-body" style="text-align:center;padding:32px 12px">
+      <div style="color:#52525b;font-size:24px;margin-bottom:8px">&#9675;</div>
+      <div style="color:#71717a;font-size:12px">No active sessions</div>
+      <div style="color:#52525b;font-size:11px;margin-top:4px">Go to <span style="color:#f9a8d4">Projects</span> tab and press <span style="color:#a1a1aa">n</span> to start one</div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">Sessions &mdash; Loading</div>
+    <div class="mockup-body" style="text-align:center;padding:32px 12px">
+      <div style="color:#f9a8d4;font-size:16px;margin-bottom:6px">&#10235;</div>
+      <div style="color:#71717a;font-size:12px">Loading sessions...</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="todo">3. TODO Tab <span>Priority icons, input cards</span></h2>
+
+<h3>Normal State</h3>
+<div class="mockup">
+  <div class="mockup-header">TODO &mdash; Normal</div>
+  <div class="mockup-body">
+    <div style="color:#52525b;font-size:11px;margin-bottom:6px;display:flex;align-items:center;gap:6px">
+      <span>Filter:</span><span style="color:#71717a">all</span><span style="flex:1"></span><span style="color:#52525b">7 items</span>
+    </div>
+    <div style="color:#52525b;font-size:10px;letter-spacing:1.5px;margin-bottom:4px;padding-left:10px">PRI&nbsp;&nbsp;STATUS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;TEXT&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;PROJECT&nbsp;&nbsp;&nbsp;TAGS</div>
+    <div style="background:linear-gradient(90deg,rgba(249,168,212,0.15),transparent 70%);padding:3px 8px;border-left:2px solid #f9a8d4;border-radius:3px;color:#e4e4e7;margin-bottom:1px">
+      <span style="color:#f87171">&#9650;</span>&nbsp;&nbsp;<span style="color:#71717a">[todo]</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Fix auth token refresh&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;backend&nbsp;&nbsp;&nbsp;<span style="color:#818cf8">#auth</span> <span style="color:#818cf8">#bug</span>
+    </div>
+    <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+      <span style="color:#f87171">&#9650;</span>&nbsp;&nbsp;<span style="color:#38bdf8">[in_progress]</span>&nbsp;Migrate DB schema&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;api&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#818cf8">#db</span>
+    </div>
+    <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+      <span style="color:#fbbf24">&#9632;</span>&nbsp;&nbsp;<span style="color:#71717a">[todo]</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Add rate limiting&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;api&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#818cf8">#perf</span>
+    </div>
+    <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+      <span style="color:#fbbf24">&#9632;</span>&nbsp;&nbsp;<span style="color:#34d399">[done]</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Setup CI pipeline&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;myapp&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#818cf8">#devops</span>
+    </div>
+    <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">
+      <span style="color:#34d399">&#9661;</span>&nbsp;&nbsp;<span style="color:#71717a">[todo]</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Update README&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;myapp&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#818cf8">#docs</span>
+    </div>
+  </div>
+</div>
+
+<h3>Adding Mode (input card)</h3>
+<div class="mockup">
+  <div class="mockup-header">TODO &mdash; Adding (step 1/2)</div>
+  <div class="mockup-body">
+    <div style="padding:8px 10px;background:#16161e;border-radius:5px;border:1px solid #2a2a35;margin-bottom:8px">
+      <div style="color:#f9a8d4;font-size:11px;font-weight:bold;margin-bottom:4px">NEW TODO</div>
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+        <span style="color:#f9a8d4;font-size:11px;min-width:40px">&#9656; Text</span>
+        <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#e4e4e7">Implement websocket handler<span style="color:#f9a8d4">&#9474;</span></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;opacity:0.4">
+        <span style="color:#71717a;font-size:11px;min-width:40px">&nbsp;&nbsp;Tags</span>
+        <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #1e1e2a;border-radius:3px;color:#52525b">comma-separated tags...</div>
+      </div>
+    </div>
+    <div style="opacity:0.4;font-size:11px">
+      <div style="padding:2px 8px"><span style="color:#f87171">&#9650;</span> [todo] Fix auth token refresh</div>
+      <div style="padding:2px 8px"><span style="color:#fbbf24">&#9632;</span> [todo] Add rate limiting</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="filter">4. Cascading Filter <span>Two-level: category &#8594; values</span></h2>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Step 1: Choose category</div>
+    <div class="mockup-body">
+      <div style="padding:8px 10px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a;margin-bottom:8px">
+        <div style="color:#f9a8d4;font-size:10px;font-weight:bold;letter-spacing:1px;margin-bottom:6px">FILTER BY</div>
+        <div style="margin-bottom:2px"><div style="background:linear-gradient(90deg,rgba(249,168,212,0.15),transparent 70%);padding:2px 8px;border-left:2px solid #f9a8d4;border-radius:3px;color:#e4e4e7;display:flex;justify-content:space-between"><span>Status</span><span style="color:#52525b;font-size:11px">todo, in_progress, done</span></div></div>
+        <div style="margin-bottom:2px"><div style="padding:2px 8px;border-left:2px solid transparent;display:flex;justify-content:space-between"><span>Priority</span><span style="color:#52525b;font-size:11px">high, medium, low</span></div></div>
+        <div style="margin-bottom:2px"><div style="padding:2px 8px;border-left:2px solid transparent;display:flex;justify-content:space-between"><span>Tags</span><span style="color:#52525b;font-size:11px">6 tags</span></div></div>
+        <div><div style="padding:2px 8px;border-left:2px solid transparent;color:#f87171;font-size:11px">&#10005; Clear all filters</div></div>
+      </div>
+      <div style="opacity:0.35;font-size:11px">
+        <div style="padding:2px 8px"><span style="color:#f87171">&#9650;</span> [todo] Fix auth token refresh</div>
+        <div style="padding:2px 8px"><span style="color:#f87171">&#9650;</span> [in_progress] Migrate DB schema</div>
+      </div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">Step 2: Toggle values (Status)</div>
+    <div class="mockup-body">
+      <div style="padding:8px 10px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+          <span style="color:#52525b;font-size:11px">FILTER BY</span><span style="color:#52525b">&#8250;</span><span style="color:#f9a8d4;font-size:10px;font-weight:bold;letter-spacing:1px">STATUS</span>
+        </div>
+        <div style="margin-bottom:2px"><div style="background:linear-gradient(90deg,rgba(249,168,212,0.15),transparent 70%);padding:2px 8px;border-left:2px solid #f9a8d4;border-radius:3px;color:#e4e4e7"><span style="color:#f9a8d4">&#9679;</span> todo</div></div>
+        <div style="margin-bottom:2px"><div style="padding:2px 8px;border-left:2px solid transparent"><span style="color:#f9a8d4">&#9679;</span> in_progress</div></div>
+        <div><div style="padding:2px 8px;border-left:2px solid transparent"><span style="color:#52525b">&#9675;</span> <span style="color:#71717a">done</span></div></div>
+      </div>
+      <div style="color:#52525b;font-size:11px;margin-bottom:4px">Filter: <span style="color:#f9a8d4">todo, in_progress</span> &middot; <span style="color:#71717a">4 results</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">Step 2 variant: Toggle values (Tags) &mdash; accent color</div>
+  <div class="mockup-body">
+    <div style="padding:8px 10px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a;margin-bottom:8px;max-width:400px">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+        <span style="color:#52525b;font-size:11px">FILTER BY</span><span style="color:#52525b">&#8250;</span><span style="color:#818cf8;font-size:10px;font-weight:bold;letter-spacing:1px">TAGS</span>
+      </div>
+      <div style="margin-bottom:2px"><div style="background:linear-gradient(90deg,rgba(129,140,248,0.15),transparent 70%);padding:2px 8px;border-left:2px solid #818cf8;border-radius:3px;color:#e4e4e7"><span style="color:#818cf8">&#9679;</span> #auth</div></div>
+      <div style="margin-bottom:2px"><div style="padding:2px 8px;border-left:2px solid transparent"><span style="color:#52525b">&#9675;</span> <span style="color:#71717a">#bug</span></div></div>
+      <div style="margin-bottom:2px"><div style="padding:2px 8px;border-left:2px solid transparent"><span style="color:#52525b">&#9675;</span> <span style="color:#71717a">#db</span></div></div>
+      <div style="margin-bottom:2px"><div style="padding:2px 8px;border-left:2px solid transparent"><span style="color:#52525b">&#9675;</span> <span style="color:#71717a">#devops</span></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="projects">5. Projects Tab <span>All states</span></h2>
+
+<h3>Normal State</h3>
+<div class="mockup">
+  <div class="mockup-header">Projects &mdash; Normal</div>
+  <div class="mockup-body">
+    <div style="color:#52525b;font-size:10px;letter-spacing:1.5px;margin-bottom:4px;padding-left:10px">NAME&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;TYPE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CONTAINER&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;WORK DIR&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;STATUS DIR</div>
+    <div style="background:linear-gradient(90deg,rgba(249,168,212,0.15),transparent 70%);padding:3px 8px;border-left:2px solid #f9a8d4;border-radius:3px;color:#e4e4e7;margin-bottom:1px">myapp&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#38bdf8">docker</span>&nbsp;&nbsp;&nbsp;myapp-dev&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/workspace&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/tmp/aimux</div>
+    <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">backend&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#38bdf8">docker</span>&nbsp;&nbsp;&nbsp;backend-ctr&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/app&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/tmp/aimux</div>
+    <div style="padding:3px 8px;border-left:2px solid transparent;margin-bottom:1px">api&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#34d399">local</span>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#52525b">&mdash;</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;~/projects/api&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;~/.aimux_status</div>
+  </div>
+</div>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Delete Confirmation</div>
+    <div class="mockup-body">
+      <div style="padding:8px 12px;background:#16161e;border-radius:5px;border:1px solid rgba(248,113,113,0.3);margin-bottom:8px">
+        <div style="color:#f87171;font-size:12px;margin-bottom:4px">Delete project "<span style="color:#e4e4e7">myapp</span>"?</div>
+        <div style="color:#52525b;font-size:11px">This will not remove the container or files.</div>
+        <div style="margin-top:6px;font-size:11px"><span style="color:#71717a">Press</span> <span style="color:#f87171">y</span> <span style="color:#71717a">to confirm &middot;</span> <span style="color:#a1a1aa">n</span> <span style="color:#71717a">/ esc to cancel</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">Setup Prompt (after create)</div>
+    <div class="mockup-body">
+      <div style="padding:8px 12px;background:#16161e;border-radius:5px;border:1px solid rgba(52,211,153,0.3);margin-bottom:8px">
+        <div style="color:#34d399;font-size:12px;margin-bottom:4px">&#10003; Project "<span style="color:#e4e4e7">my-service</span>" created</div>
+        <div style="color:#a1a1aa;font-size:11px;margin-bottom:6px">Run setup to install hooks and configure the container?</div>
+        <div style="font-size:11px"><span style="color:#71717a">Press</span> <span style="color:#34d399">y</span> <span style="color:#71717a">to setup &middot;</span> <span style="color:#a1a1aa">n</span> <span style="color:#71717a">to skip</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="smart-inputs">6. Smart Form Inputs <span>Toggle, autocomplete, defaults</span></h2>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Type: Toggle selector (docker selected)</div>
+    <div class="mockup-body" style="line-height:1.8">
+      <div style="padding:10px 12px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a">
+        <div style="color:#f9a8d4;font-size:10px;font-weight:bold;letter-spacing:1px;margin-bottom:8px">NEW PROJECT</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Name</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#e4e4e7">my-service</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#f9a8d4;font-size:11px;min-width:75px">&#9656; Type</span>
+          <div style="display:flex;gap:0;border:1px solid #2a2a35;border-radius:4px;overflow:hidden">
+            <span style="padding:2px 14px;background:rgba(249,168,212,0.1);color:#f9a8d4;font-size:11px">docker</span>
+            <span style="padding:2px 14px;background:#121218;color:#52525b;font-size:11px">local</span>
+          </div>
+          <span style="color:#52525b;font-size:10px">space/&#8592;&#8594;</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Container</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#52525b">select container...</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Work Dir</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#52525b">/workspace</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Status Dir</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#52525b">/tmp/aimux <span style="color:#3f3f46;font-size:10px">(default)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">Type = local: Container hidden</div>
+    <div class="mockup-body" style="line-height:1.8">
+      <div style="padding:10px 12px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a">
+        <div style="color:#f9a8d4;font-size:10px;font-weight:bold;letter-spacing:1px;margin-bottom:8px">NEW PROJECT</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Name</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#e4e4e7">my-local-proj</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#f9a8d4;font-size:11px;min-width:75px">&#9656; Type</span>
+          <div style="display:flex;gap:0;border:1px solid #2a2a35;border-radius:4px;overflow:hidden">
+            <span style="padding:2px 14px;background:#121218;color:#52525b;font-size:11px">docker</span>
+            <span style="padding:2px 14px;background:rgba(249,168,212,0.1);color:#f9a8d4;font-size:11px">local</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Work Dir</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#52525b">~/ <span style="color:#3f3f46;font-size:10px">(default)</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Status Dir</span>
+          <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#52525b">/tmp/aimux <span style="color:#3f3f46;font-size:10px">(default)</span></div>
+        </div>
+      </div>
+      <div style="margin-top:8px;color:#52525b;font-size:11px">Container field hidden &mdash; not needed for local projects</div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">Container: Autocomplete dropdown from docker ps</div>
+  <div class="mockup-body" style="line-height:1.8">
+    <div style="padding:10px 12px;background:#16161e;border-radius:5px;border:1px solid #1e1e2a;max-width:500px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+        <span style="color:#71717a;font-size:11px;min-width:75px">&nbsp;&nbsp;Name</span>
+        <div style="flex:1;padding:2px 8px;background:#121218;border:1px solid #2a2a35;border-radius:3px;color:#e4e4e7">my-service</div>
+      </div>
+      <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:5px">
+        <span style="color:#f9a8d4;font-size:11px;min-width:75px;padding-top:2px">&#9656; Container</span>
+        <div style="flex:1">
+          <div style="padding:2px 8px;background:#121218;border:1px solid #f9a8d4;border-radius:3px 3px 0 0;color:#e4e4e7">my<span style="color:#f9a8d4">&#9474;</span></div>
+          <div style="background:#1c1c24;border:1px solid #2a2a35;border-top:0;border-radius:0 0 4px 4px;overflow:hidden">
+            <div style="padding:3px 8px;background:linear-gradient(90deg,rgba(249,168,212,0.15),transparent 70%);border-left:2px solid #f9a8d4;color:#e4e4e7;display:flex;justify-content:space-between"><span><span style="color:#f9a8d4">my</span>app-dev</span><span style="color:#34d399;font-size:10px">running</span></div>
+            <div style="padding:3px 8px;border-left:2px solid transparent;display:flex;justify-content:space-between"><span><span style="color:#f9a8d4">my</span>-service-ctr</span><span style="color:#34d399;font-size:10px">running</span></div>
+            <div style="padding:3px 8px;border-left:2px solid transparent;display:flex;justify-content:space-between"><span><span style="color:#f9a8d4">my</span>sql-db</span><span style="color:#34d399;font-size:10px">running</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================ -->
+<h2 id="help">7. Floating Help Panel <span>Non-blocking, contextual</span></h2>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">Sessions tab help</div>
+    <div class="mockup-body">
+      <div style="background:#16161e;border:1px solid #2a2a35;border-radius:6px;padding:8px 10px;font-size:11px;line-height:1.7;max-width:230px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><span style="color:#f9a8d4;font-weight:bold;font-size:11px">Shortcuts</span><span style="color:#52525b;font-size:10px">Sessions</span></div>
+        <div style="color:#52525b;font-size:9px;letter-spacing:1px;margin-bottom:3px">NAVIGATION</div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">&#8593;&#8595; jk</span><span style="color:#a1a1aa">navigate</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">Tab</span><span style="color:#a1a1aa">switch tab</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">&#8592;&#8594; hl</span><span style="color:#a1a1aa">prev/next tab</span></div>
+        <div style="margin-bottom:4px"><span style="color:#f9a8d4;display:inline-block;min-width:55px">&#9166;</span><span style="color:#a1a1aa">attach</span></div>
+        <div style="color:#52525b;font-size:9px;letter-spacing:1px;margin-bottom:3px">GENERAL</div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">?</span><span style="color:#a1a1aa">close help</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">r</span><span style="color:#a1a1aa">refresh</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">q</span><span style="color:#a1a1aa">quit</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">TODO tab help (more keys)</div>
+    <div class="mockup-body">
+      <div style="background:#16161e;border:1px solid #2a2a35;border-radius:6px;padding:8px 10px;font-size:11px;line-height:1.7;max-width:230px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><span style="color:#f9a8d4;font-weight:bold;font-size:11px">Shortcuts</span><span style="color:#52525b;font-size:10px">TODO</span></div>
+        <div style="color:#52525b;font-size:9px;letter-spacing:1px;margin-bottom:3px">NAVIGATION</div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">&#8593;&#8595; jk</span><span style="color:#a1a1aa">navigate</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">&#9166;</span><span style="color:#a1a1aa">cycle status</span></div>
+        <div style="margin-bottom:4px"><span style="color:#f9a8d4;display:inline-block;min-width:55px">Tab</span><span style="color:#a1a1aa">switch tab</span></div>
+        <div style="color:#52525b;font-size:9px;letter-spacing:1px;margin-bottom:3px">ACTIONS</div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">a</span><span style="color:#a1a1aa">add todo</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">e</span><span style="color:#a1a1aa">edit</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">d</span><span style="color:#a1a1aa">delete</span></div>
+        <div style="margin-bottom:4px"><span style="color:#f9a8d4;display:inline-block;min-width:55px">p</span><span style="color:#a1a1aa">cycle priority</span></div>
+        <div style="color:#52525b;font-size:9px;letter-spacing:1px;margin-bottom:3px">MODES</div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">f</span><span style="color:#a1a1aa">filter</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">/</span><span style="color:#a1a1aa">search</span></div>
+        <div style="margin-bottom:4px"><span style="color:#f9a8d4;display:inline-block;min-width:55px">esc</span><span style="color:#a1a1aa">cancel / clear</span></div>
+        <div style="color:#52525b;font-size:9px;letter-spacing:1px;margin-bottom:3px">GENERAL</div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">?</span><span style="color:#a1a1aa">close help</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">r</span><span style="color:#a1a1aa">refresh</span></div>
+        <div><span style="color:#f9a8d4;display:inline-block;min-width:55px">q</span><span style="color:#a1a1aa">quit</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:48px;padding:16px;text-align:center;color:#52525b;font-size:12px;border-top:1px solid #2a2a35">
+  aimux TUI Design Reference &mdash; generated 2026-04-04
+</div>
+
+</body>
+</html>
